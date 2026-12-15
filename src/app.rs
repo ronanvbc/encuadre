@@ -425,8 +425,11 @@ fn mostrar_menu(hwnd: HWND) {
         });
         let _ = AppendMenuW(menu, MF_STRING, ID_CAPTURAR, capturar.pcwstr());
         let _ = AppendMenuW(menu, MF_STRING, ID_CARPETA, w!("Abrir carpeta de capturas"));
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+        if nube::disponible() {
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+        }
         match nube::conectada() {
+            None if !nube::disponible() => {}
             Some(correo) => {
                 let cuenta = Ancho::nuevo(&format!("Google Drive: {correo}"));
                 let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, cuenta.pcwstr());
@@ -639,7 +642,10 @@ pub fn ejecutar() -> windows::core::Result<()> {
         };
         let cuenta = match nube::conectada() {
             Some(c) => format!("\nGuardando en Google Drive: {c}"),
-            None => "\nClic derecho → «Iniciar sesión con Google» para guardar en tu Drive.".into(),
+            None if nube::disponible() => {
+                "\nClic derecho → «Iniciar sesión con Google» para guardar en tu Drive.".into()
+            }
+            None => String::new(),
         };
         notificar("Encuadre está listo", &(bienvenida + &cuenta), false, None);
         rutas::info(&format!("Encuadre {} iniciado", env!("CARGO_PKG_VERSION")));

@@ -377,6 +377,8 @@ pub struct Superposicion {
     pendiente: Option<Accion>,
     /// Textos y modo al abrir el cuadro, para restaurarlos si se cancela.
     respaldo: Option<(Vec<String>, ModoTextos)>,
+    /// Hay Google Drive en este ejecutable: si no, no se muestra «Compartir enlace».
+    pub compartir: bool,
 }
 
 impl Superposicion {
@@ -407,6 +409,7 @@ impl Superposicion {
             aviso: None,
             pendiente: None,
             respaldo: None,
+            compartir: true,
         }
     }
 
@@ -799,7 +802,7 @@ impl Superposicion {
         let acciones = posicion_barra(
             &sel,
             &monitor,
-            ACCIONES.len() as i32 * lado + 2 * relleno,
+            self.acciones().count() as i32 * lado + 2 * relleno,
             lado + 2 * relleno,
             margen,
         );
@@ -819,6 +822,14 @@ impl Superposicion {
             (monitor.abajo() - alto - margen).max(monitor.y),
         );
         Some((Rect::nuevo(x, y, ancho, alto), acciones))
+    }
+
+    /// Botones de la barra de acciones (sin «Compartir enlace» si no hay Google Drive).
+    fn acciones(&self) -> impl Iterator<Item = &'static Info> {
+        let compartir = self.compartir;
+        ACCIONES
+            .iter()
+            .filter(move |b| compartir || b.0 != Boton::Accion(Accion::Compartir))
     }
 
     fn botones(&self) -> Vec<(Boton, Rect)> {
@@ -841,7 +852,7 @@ impl Superposicion {
                 )
             })
             .collect();
-        v.extend(ACCIONES.iter().enumerate().map(|(i, b)| {
+        v.extend(self.acciones().enumerate().map(|(i, b)| {
             (
                 b.0,
                 Rect::nuevo(
@@ -1398,7 +1409,7 @@ impl Superposicion {
             (0x53, true) if mayus => self.terminar(Accion::GuardarComo),
             (0x53, true) => self.terminar(Accion::Guardar),
             (0x50, true) => self.terminar(Accion::Imprimir),
-            (0x44, true) => self.terminar(Accion::Compartir),
+            (0x44, true) if self.compartir => self.terminar(Accion::Compartir),
             (0x5A, true) if mayus => self.rehacer(),
             (0x5A, true) => self.deshacer(),
             (0x59, true) => self.rehacer(),
@@ -1981,7 +1992,10 @@ pub fn abrir(
             .map(|m| Rect::nuevo(m.x - origen.x, m.y - origen.y, m.ancho, m.alto))
             .collect();
         let ventana = Box::new(Ventana {
-            estado: Superposicion::nueva(captura, relativos, 96),
+            estado: Superposicion {
+                compartir: crate::nube::disponible(),
+                ..Superposicion::nueva(captura, relativos, 96)
+            },
             aplicacion,
         });
         let hwnd = CreateWindowExW(

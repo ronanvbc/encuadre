@@ -33,7 +33,7 @@ Están en la barra horizontal, debajo de la selección.
 
 | Botón | Atajo | Qué hace |
 |---|---|---|
-| Compartir enlace | Ctrl+D | Sube la captura a tu Google Drive y **copia un enlace** que puede abrir cualquiera que lo tenga |
+| Compartir enlace | Ctrl+D | Sube la captura a tu Google Drive y **copia un enlace** que puede abrir cualquiera que lo tenga. Solo aparece si el ejecutable incluye Google Drive (desde la 0.1.1) |
 | Imprimir | Ctrl+P | Abre el diálogo de impresión. La imagen se ajusta a la página y nunca se imprime más grande que en pantalla |
 | Copiar | Ctrl+C, Enter o doble clic | Al portapapeles |
 | Guardar | Ctrl+S | En `Imágenes\Encuadre`, con la fecha en el nombre. Al pulsar el aviso se abre la carpeta |

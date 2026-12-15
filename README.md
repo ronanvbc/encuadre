@@ -54,7 +54,7 @@ bordes, y **Ctrl+A** elige la pantalla entera.
   cambia el grosor.
 - **Corregir:** deshacer y rehacer todo (Ctrl+Z / Ctrl+Y).
 - **Terminar:** copiar (Ctrl+C o doble clic), guardar (Ctrl+S), guardar como (Ctrl+Mayús+S), imprimir (Ctrl+P)
-  o compartir un enlace de Drive (Ctrl+D).
+  o compartir un enlace de Drive (Ctrl+D, desde la 0.1.1).
 
 Al pasar el ratón por cada botón se ve su nombre y su atajo. La lista completa está en [docs/USO.md](docs/USO.md).
 
@@ -81,16 +81,25 @@ Una prueba sencilla: bloquea `encuadre.exe` en el Firewall de Windows. Todo segu
 
 ## Descargar y usar
 
-Todavía no hay una versión publicada en [Releases](https://github.com/ronanvbc/encuadre/releases), así que de momento hay que compilarlo
-(unos minutos, sin Visual Studio). Las instrucciones están en [docs/DESARROLLO.md](docs/DESARROLLO.md).
+1. Descarga **`Encuadre-<versión>-windows-x64.exe`** de la [última versión](https://github.com/ronanvbc/encuadre/releases/latest)
+   (Windows 10 o 11 de 64 bits).
+2. Ejecútalo. No se instala: aparece un icono en la bandeja y ya puedes pulsar **Impr Pant**.
+3. Para que arranque siempre, guárdalo en una carpeta fija (por ejemplo `Documentos\Encuadre`) y pon un acceso
+   directo en `shell:startup` (escríbelo en Win+R).
 
-Es un único `encuadre.exe` y no se instala: lo ejecutas, aparece un icono en la bandeja y pulsas **Impr Pant**.
+> [!NOTE]
+> El ejecutable aún no está firmado digitalmente (los certificados cuestan dinero). La primera vez, Windows
+> SmartScreen puede avisar: pulsa **Más información → Ejecutar de todas formas**. Si quieres comprobar que el
+> archivo es el publicado, compara su huella con la de `SHA256SUMS.txt` de la misma versión:
+> `Get-FileHash .\Encuadre-0.1.0-windows-x64.exe` en PowerShell. O compílalo tú desde el código
+> ([docs/DESARROLLO.md](docs/DESARROLLO.md)).
+
 Si otra aplicación ya usa Impr Pant, Encuadre prueba Ctrl+Impr Pant y luego Ctrl+Mayús+2, y el aviso de
 bienvenida te dice cuál quedó.
 
-Para Google Drive: clic derecho en el icono → **Iniciar sesión con Google…**. A partir de ahí, cada captura
-que copies o guardes se guarda también en la carpeta «Encuadre» de tu Drive. Cómo funciona por dentro:
-[docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md).
+**Google Drive** llega en la próxima versión (0.1.1): la 0.1.0 no lo incluye, y por eso no muestra el botón
+«Compartir enlace» ni el menú de Google. Cuando esté, bastará con clic derecho en el icono → **Iniciar sesión con
+Google…**. Cómo funcionará por dentro: [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md).
 
 ## Cómo está hecho
 

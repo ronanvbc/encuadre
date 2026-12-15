@@ -371,6 +371,11 @@ pub fn compartir(png: Vec<u8>, nombre: String, avisar: Avisador) {
     });
 }
 
+/// ¿Este ejecutable trae el registro de Google? Sin él no se muestra nada de Drive.
+pub fn disponible() -> bool {
+    oauth::cliente().is_some()
+}
+
 pub fn hay_pendientes() -> bool {
     !pendientes_en(&rutas::pendientes()).is_empty()
 }

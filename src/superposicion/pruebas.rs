@@ -670,3 +670,22 @@ fn la_descripcion_del_boton_no_se_corta_en_el_borde() {
     // Fondo oscuro de la descripción a la izquierda de la barra, a la altura del botón.
     assert_eq!(pantalla.pixel(herr.x - 12, numerada.1)[..3], [32, 28, 28]);
 }
+
+#[test]
+fn sin_google_drive_no_aparece_compartir() {
+    let mut s = escena();
+    s.compartir = false;
+    arrastrar(&mut s, (10, 10), (300, 200));
+    assert_eq!(s.botones().len(), HERRAMIENTAS.len() + ACCIONES.len() - 1);
+    assert!(
+        s.botones()
+            .iter()
+            .all(|b| b.0 != Boton::Accion(Accion::Compartir))
+    );
+    assert_eq!(
+        s.tecla(0x44, CTRL, NADA),
+        Orden::Nada,
+        "Ctrl+D no hace nada"
+    );
+    assert_eq!(s.tecla(0x43, CTRL, NADA), Orden::Terminar(Accion::Copiar));
+}
