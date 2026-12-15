@@ -1,0 +1,144 @@
+# Encuadre
+
+[![Licencia: GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-blue.svg)](LICENSE)
+![Windows 10 y 11](https://img.shields.io/badge/Windows-10%20%C2%B7%2011-0078d4)
+![Hecho en Rust](https://img.shields.io/badge/hecho%20en-Rust-b7410e)
+![Sin telemetría](https://img.shields.io/badge/telemetr%C3%ADa-ninguna-2ea44f)
+
+**Capturas de pantalla para Windows: eliges el área, la anotas, tapas lo privado y la copias.**
+Libre, muy ligero y **sin telemetría**. Una alternativa de código abierto a Lightshot.
+
+![Encuadre: selección con flechas numeradas, resaltado y un dato censurado](docs/img/encuadre.png)
+
+> [!IMPORTANT]
+> **Encuadre no tiene telemetría.** No envía estadísticas, ni informes de errores, ni «comprobaciones de
+> actualizaciones», ni identificadores del equipo. No muestra anuncios y no pide crear ninguna cuenta.
+> Si no inicias sesión con Google, **no se conecta a internet en absoluto**. [Más detalles abajo](#privacidad-sin-telemetría).
+
+## ¿Por qué Encuadre?
+
+- **Tus capturas son tuyas.** Se quedan en tu equipo. Si las quieres en la nube, van a **tu propio Google Drive**,
+  no al servidor de otra empresa. Nada se publica salvo que tú pulses «Compartir enlace».
+- **Ligero de verdad.** Es un único `.exe` de unos **700 KB** que usa unos **8 MB de memoria** mientras espera
+  en la bandeja. No hace falta instalar .NET, Java ni ningún otro runtime.
+- **Hecho para explicar cosas.** Las **flechas numeradas** (1, 2, 3…) con un texto por paso sirven para
+  tutoriales, soporte técnico y reportes de errores. Los textos se ven junto a cada número o en una leyenda.
+- **Proteger datos en un clic.** Con **Censurar** pixelas contraseñas, correos o números de tarjeta antes de
+  compartir. El pixelado se hace sobre la imagen, así que no queda nada «debajo» que se pueda recuperar.
+- **Libre para siempre.** Licencia GPL-3.0: puedes usarlo, estudiarlo, modificarlo y compartirlo. Nadie puede
+  convertirlo en una versión cerrada.
+
+### Comparación con Lightshot
+
+Solo se comparan hechos públicos y comprobables, con su fuente.
+
+| | Lightshot | **Encuadre** |
+|---|---|---|
+| Código fuente | Cerrado | **Abierto (GPL-3.0)** |
+| Telemetría y anuncios | Su web y su galería muestran anuncios y comparten datos recogidos automáticamente con anunciantes [¹](#fuentes) | **Ninguna.** Sin anuncios ni rastreo |
+| Al compartir una captura | Se sube a `prnt.sc`, donde **toda imagen es pública** y «nunca está completamente oculta» [¹](#fuentes). Sus enlaces cortos se pueden adivinar [²](#fuentes) | Se sube a **tu Google Drive**. El enlace lleva un identificador largo y aleatorio, y puedes borrar el archivo o retirar el permiso cuando quieras |
+| Cuenta necesaria | No | No (Google solo si quieres usar Drive) |
+| Flechas numeradas con textos | No [³](#fuentes) | **Sí** |
+| Censurar (pixelar) | No [³](#fuentes) | **Sí** |
+
+## Qué puedes hacer
+
+Pulsa **Impr Pant** y arrastra para elegir el área. Después puedes moverla o cambiarle el tamaño desde los
+bordes, y **Ctrl+A** elige la pantalla entera.
+
+- **Dibujar:** lápiz, línea, flecha, rectángulo, **marcador** (resalta sin tapar el texto) y texto. Con **Mayús**,
+  las líneas van a 45° y los rectángulos salen cuadrados.
+- **Explicar:** flechas numeradas con su texto, que puedes mover y editar.
+- **Proteger:** censurar (pixelar) cualquier zona.
+- **Personalizar:** 10 colores (o cualquiera con «Más colores…») y 3 grosores. La rueda del ratón también
+  cambia el grosor.
+- **Corregir:** deshacer y rehacer todo (Ctrl+Z / Ctrl+Y).
+- **Terminar:** copiar (Ctrl+C o doble clic), guardar (Ctrl+S), guardar como (Ctrl+Mayús+S), imprimir (Ctrl+P)
+  o compartir un enlace de Drive (Ctrl+D).
+
+Al pasar el ratón por cada botón se ve su nombre y su atajo. La lista completa está en [docs/USO.md](docs/USO.md).
+
+| Lo que se copia (textos junto a cada número) | Con la opción «leyenda» |
+|---|---|
+| ![Imagen final con pasos numerados](docs/img/resultado.png) | ![Imagen final con los textos en una leyenda](docs/img/leyenda.png) |
+
+## Privacidad: sin telemetría
+
+Encuadre no «llama a casa». Puedes comprobarlo en el código:
+
+- **Sin Google Drive** (por defecto): no hace **ninguna** conexión de red.
+- **Con Google Drive** (si inicias sesión): solo habla con los servidores de Google (`accounts.google.com`,
+  `oauth2.googleapis.com` y `www.googleapis.com`) para iniciar sesión y subir **las capturas que tú copias,
+  guardas o compartes**. Todo el código de red está en [`src/nube/`](src/nube).
+- Pide el permiso mínimo de Drive (`drive.file`), con el que **solo ve los archivos que él mismo crea**, no el
+  resto de tu Drive.
+- Tu contraseña de Google nunca pasa por Encuadre: inicias sesión en tu navegador. El permiso se guarda
+  **cifrado** para tu usuario de Windows (DPAPI), y «Cerrar sesión de Google» lo borra y lo revoca.
+- Lo que guarda en tu equipo: tus capturas (en `Imágenes\Encuadre`) y, en `%APPDATA%\EncuadreRs`, un registro
+  local (`registro.log`) que **no se envía a ningún sitio**.
+
+Una prueba sencilla: bloquea `encuadre.exe` en el Firewall de Windows. Todo seguirá funcionando menos Drive.
+
+## Descargar y usar
+
+Todavía no hay una versión publicada en [Releases](https://github.com/ronanvbc/encuadre/releases), así que de momento hay que compilarlo
+(unos minutos, sin Visual Studio). Las instrucciones están en [docs/DESARROLLO.md](docs/DESARROLLO.md).
+
+Es un único `encuadre.exe` y no se instala: lo ejecutas, aparece un icono en la bandeja y pulsas **Impr Pant**.
+Si otra aplicación ya usa Impr Pant, Encuadre prueba Ctrl+Impr Pant y luego Ctrl+Mayús+2, y el aviso de
+bienvenida te dice cuál quedó.
+
+Para Google Drive: clic derecho en el icono → **Iniciar sesión con Google…**. A partir de ahí, cada captura
+que copies o guardes se guarda también en la carpeta «Encuadre» de tu Drive. Cómo funciona por dentro:
+[docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md).
+
+## Cómo está hecho
+
+Está escrito en Rust sobre la API nativa de Windows ([`windows-rs`](https://github.com/microsoft/windows-rs)),
+sin ningún framework de interfaz. Solo tiene dos dependencias: `windows` y `png`. El HTTPS, el cifrado y el
+SHA-256 los pone Windows. Las formas se dibujan con suavizado en Rust puro, así que lo que ves en pantalla es
+exactamente la imagen que se copia, y se prueba píxel a píxel (más de 80 pruebas automáticas).
+
+| Documento | Contenido |
+|---|---|
+| [docs/USO.md](docs/USO.md) | Todas las herramientas, acciones y atajos |
+| [docs/DESARROLLO.md](docs/DESARROLLO.md) | Compilar, probar y estructura del código |
+| [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md) | Cómo funciona Drive y cómo registrar la aplicación en Google |
+
+## Próximamente
+
+- Ventana de opciones: atajo, carpeta, formato e idioma (español e inglés).
+- Iniciar con Windows e instalador.
+- Detectar y censurar automáticamente correos y números de tarjeta.
+
+## Contribuir y seguridad
+
+Las ideas y los errores son bienvenidos en [Issues](https://github.com/ronanvbc/encuadre/issues). Para contribuir con código, lee
+[CONTRIBUTING.md](CONTRIBUTING.md). Si encuentras un problema de seguridad, avísalo en privado como se
+explica en [SECURITY.md](SECURITY.md).
+
+Si Encuadre te resulta útil, **dale una estrella ⭐**: es la forma de saber que se usa, porque no hay
+telemetría.
+
+## Licencia
+
+Copyright (c) 2026 Ronald Rodriguez O.
+
+Encuadre es software libre: puedes redistribuirlo y modificarlo según los términos de la
+[GNU General Public License v3.0](LICENSE) o, si lo prefieres, de cualquier versión posterior publicada por la
+Free Software Foundation. Se distribuye con la esperanza de que sea útil, pero **sin ninguna garantía**.
+
+### Fuentes
+
+1. Política de privacidad de Lightshot (Skillbrains), consultada en diciembre de 2026:
+   <https://app.prntscr.com/privacy.html>. Cita literal: «every image uploaded … is public … No image uploaded
+   to this website is ever completely hidden from public view». También dice que proporciona datos recogidos
+   automáticamente a «third party advertisers».
+2. WIRED, «The Lightshot screenshot app is a privacy nightmare» (9 de febrero de 2021):
+   <https://www.wired.com/story/lightshot-chrome-screenshot-app>.
+3. Comparativa de Sleekshot, «Best Screenshot Tool for Windows 11 & 10» (2026), tabla «Which features each tool
+   has», que dice de Lightshot «Blur / pixelate: No» y «Step numbers: No»:
+   <https://sleekshot.app/en/blog/best-screenshot-apps-windows>. La web oficial de Lightshot no menciona
+   ninguna de las dos herramientas.
+
+*Lightshot es una marca de sus respectivos dueños. Encuadre no tiene relación con ellos.*
