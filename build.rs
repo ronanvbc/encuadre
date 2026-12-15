@@ -76,7 +76,9 @@ BEGIN
     BLOCK "0c0a04b0"
     BEGIN
       VALUE "CompanyName", "Ronald Rodriguez O."
-      VALUE "FileDescription", "Encuadre"
+      VALUE "FileDescription", "Encuadre: capturas de pantalla"
+      VALUE "LegalCopyright", "Copyright (c) 2026 Ronald Rodriguez O. Licencia GPL-3.0-or-later"
+      VALUE "Comments", "https://github.com/ronanvbc/encuadre"
       VALUE "FileVersion", "{version}"
       VALUE "InternalName", "encuadre"
       VALUE "OriginalFilename", "encuadre.exe"

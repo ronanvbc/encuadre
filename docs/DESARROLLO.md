@@ -25,6 +25,16 @@ cargo fmt
 Para tener Google Drive, el ejecutable necesita el registro de la aplicación en Google; ver
 [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md).
 
+## Publicar una versión
+
+```powershell
+.\publicar.ps1     # pruebas + clippy + formato, y luego salida\Encuadre-<versión>-windows-x64.exe y SHA256SUMS.txt
+```
+
+El script quita del ejecutable las rutas del equipo de quien compila (que Rust guarda para los mensajes de
+error) y comprueba que no quede ninguna. Después: `git tag v<versión>`, `git push --tags` y crear la versión en
+GitHub Releases subiendo los dos archivos de `salida/`.
+
 Variables de entorno útiles:
 
 | Variable | Para qué |

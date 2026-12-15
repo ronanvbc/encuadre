@@ -1,3 +1,6 @@
 /target
 # Credenciales del cliente OAuth de Google (no se publican)
 google-cliente.json
+
+# Ejecutables de las versiones publicadas (se suben a GitHub Releases)
+/salida
