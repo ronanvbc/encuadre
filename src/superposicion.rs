@@ -5,45 +5,20 @@
 //! Capas: `trabajo` (captura con censuras) + anotaciones = `vista`, que es lo que se pinta y
 //! lo que se entrega. Al cambiar algo solo se recomponen las zonas afectadas.
 
-use std::ffi::c_void;
-
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    BeginPaint, BitBlt, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateCompatibleBitmap,
-    CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET,
-    DIB_RGB_COLORS, DT_CALCRECT, DT_CENTER, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject,
-    DrawTextW, EndPaint, FW_SEMIBOLD, FillRect, FrameRect, HBITMAP, HDC, HFONT, InvalidateRect,
-    OUT_DEFAULT_PRECIS, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetDIBitsToDevice,
-    SetTextColor, TRANSPARENT,
-};
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, VK_BACK, VK_CONTROL, VK_ESCAPE, VK_RETURN, VK_SHIFT,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CREATESTRUCTW, CS_DBLCLKS, CreateWindowExW, DefWindowProcW, GWLP_USERDATA, GetCursorPos,
-    GetWindowLongPtrW, GetWindowRect, IDC_CROSS, IDC_HAND, IDC_IBEAM, IDC_SIZEALL, IDC_SIZENESW,
-    IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, KillTimer, LoadCursorW, PostMessageW, RegisterClassExW,
-    SW_HIDE, SW_SHOW, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW, ShowWindow,
-    WM_CHAR, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_RBUTTONUP,
-    WM_SETCURSOR, WM_TIMER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
-};
-use windows::core::w;
+use std::rc::Rc;
 
 use crate::anotaciones::{
-    AMARILLO, Anotacion, Color, Escena, Estilo, ModoTextos, PALETA, ROJO, Rotulador,
-    caja_redondeada, cajas_cambiadas, circulo,
+    AMARILLO, Anotacion, Color, Disposicion, Escena, Estilo, Mascara, ModoTextos, PALETA, ROJO,
+    Rotulador, caja_redondeada, cajas_cambiadas, circulo, insignia, linea, pintar_mascara,
 };
-use crate::captura::cabecera_32;
+use crate::cuadro_pasos::{self, CuadroPasos, ParteCuadro};
 use crate::geometria::{
     Punto, Rect, Zona, dentro_de, monitor_de, posicion_barra, posicion_etiqueta, redimensionar,
     restringir_45, restringir_cuadrado, zona_en,
 };
 use crate::iconos::{self, Icono};
 use crate::imagen::Imagen;
-use crate::pasos::{self, WM_PASO_TEXTO, WM_PASOS_CERRADO, WM_PASOS_LEYENDA};
-use crate::texto::Ancho;
+use crate::teclas;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accion {
@@ -277,66 +252,11 @@ const GROSORES: [f32; 3] = [2.0, 4.0, 8.0];
 const GROSORES_MARCADOR: [f32; 3] = [10.0, 18.0, 28.0];
 const TAMANOS_TEXTO: [f32; 3] = [16.0, 24.0, 36.0];
 
-/// Mapa de bits de Windows con acceso directo a sus píxeles.
-struct Dib {
-    mapa: HBITMAP,
-    bits: *mut u8,
-}
+/// Colores de la interfaz (BGRA).
+const BORDE_BARRA_BGRA: Color = [78, 70, 70, 255];
+const BLANCO_BGRA: Color = [255, 255, 255, 255];
+const AMARILLO_UI: Color = [0, 210, 255, 255];
 
-impl Dib {
-    fn nuevo(ancho: i32, alto: i32) -> windows::core::Result<Dib> {
-        let mut bits: *mut c_void = std::ptr::null_mut();
-        let mapa = unsafe {
-            CreateDIBSection(
-                None,
-                &cabecera_32(ancho, alto),
-                DIB_RGB_COLORS,
-                &mut bits,
-                None,
-                0,
-            )?
-        };
-        Ok(Dib {
-            mapa,
-            bits: bits as *mut u8,
-        })
-    }
-}
-
-impl Drop for Dib {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = DeleteObject(self.mapa.into());
-        }
-    }
-}
-
-/// Recursos de GDI: la vista tal cual, la versión oscurecida y la fuente.
-struct Gdi {
-    claro: Dib,
-    oscuro: Dib,
-    fuente: HFONT,
-}
-
-impl Drop for Gdi {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = DeleteObject(self.fuente.into());
-        }
-    }
-}
-
-const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
-    COLORREF(r as u32 | (g as u32) << 8 | (b as u32) << 16)
-}
-
-const ACENTO: COLORREF = rgb(45, 140, 255);
-const FONDO_BARRA: COLORREF = rgb(28, 28, 32);
-const BORDE_BARRA: COLORREF = rgb(70, 70, 78);
-const BLANCO: COLORREF = rgb(255, 255, 255);
-const AMARILLO_GDI: COLORREF = rgb(255, 210, 0);
-
-/// Los mismos colores en BGRA (para dibujar las barras como imagen).
 const FONDO_BARRA_BGRA: Color = [32, 28, 28, 255];
 const ENCIMA_BGRA: Color = [64, 58, 58, 255];
 const ACENTO_BGRA: Color = [255, 140, 45, 255];
@@ -349,18 +269,20 @@ pub struct Superposicion {
     /// `trabajo` + anotaciones: lo que se ve y lo que se entrega.
     vista: Imagen,
     /// Monitores en coordenadas de la superposición.
-    monitores: Vec<Rect>,
-    seleccion: Option<Rect>,
+    pub(crate) monitores: Vec<Rect>,
+    pub(crate) seleccion: Option<Rect>,
     arrastre: Arrastre,
     herramienta: Option<Herramienta>,
     anotaciones: Vec<Anotacion>,
     modo: ModoTextos,
     historial: Vec<Cambio>,
     rehacer: Vec<Cambio>,
-    escala: f32,
+    pub(crate) escala: f32,
     raton: Punto,
     mayus: bool,
-    gdi: Option<Gdi>,
+    /// La vista oscurecida (fondo fuera de la selección) y la imagen que se pinta.
+    oscuro: Imagen,
+    lienzo: Imagen,
     rotulos: Rotulador,
     /// Color y grosor (a 96 ppp) de las herramientas; el marcador y el texto tienen los suyos.
     color: Color,
@@ -379,10 +301,18 @@ pub struct Superposicion {
     respaldo: Option<(Vec<String>, ModoTextos)>,
     /// Hay Google Drive en este ejecutable: si no, no se muestra «Compartir enlace».
     pub compartir: bool,
+    /// Se puede imprimir en este sistema: si no, no se muestra «Imprimir».
+    pub imprimir: bool,
+    /// Hay selector de color del sistema: si no, la paleta no muestra «Más colores…».
+    pub mas_colores: bool,
+    /// Cuadro de textos de los pasos dibujado en la superposición (si está abierto).
+    cuadro: Option<CuadroPasos>,
 }
 
 impl Superposicion {
     pub fn nueva(captura: Imagen, monitores: Vec<Rect>, ppp: u32) -> Self {
+        let mut oscuro = Imagen::nueva(captura.ancho, captura.alto, [0, 0, 0, 255]);
+        captura.oscurecer_en(&mut oscuro.datos, &captura.limites());
         Self {
             vista: captura.clone(),
             trabajo: captura,
@@ -397,7 +327,8 @@ impl Superposicion {
             escala: ppp.max(96) as f32 / 96.0,
             raton: (0, 0),
             mayus: false,
-            gdi: None,
+            oscuro,
+            lienzo: Imagen::nueva(0, 0, [0; 4]),
             rotulos: Rotulador::default(),
             color: ROJO,
             color_marcador: AMARILLO,
@@ -410,6 +341,9 @@ impl Superposicion {
             pendiente: None,
             respaldo: None,
             compartir: true,
+            imprimir: true,
+            mas_colores: true,
+            cuadro: None,
         }
     }
 
@@ -525,6 +459,9 @@ impl Superposicion {
 
     /// Rueda del ratón: cambia el grosor (o el tamaño del texto) y lo indica arriba.
     pub fn rueda(&mut self, pasos: i32) -> Orden {
+        if self.cuadro.is_some() {
+            return Orden::Nada;
+        }
         let paso = if self.usa_texto() || self.usa_marcador() {
             2.0
         } else {
@@ -599,6 +536,107 @@ impl Superposicion {
         Orden::Pasos { foco }
     }
 
+    /// Abre el cuadro de textos dibujado en la superposición (sistemas sin cuadro nativo).
+    #[cfg_attr(windows, allow(dead_code))] // Windows usa el cuadro nativo
+    pub fn abrir_cuadro_pasos(&mut self, foco: usize) {
+        if self.respaldo.is_none() {
+            self.respaldo = Some((self.textos_pasos(), self.modo));
+        }
+        self.cuadro = Some(CuadroPasos::nuevo(
+            self.textos_pasos(),
+            foco,
+            self.leyenda(),
+        ));
+    }
+
+    #[cfg(test)]
+    pub fn cuadro_abierto(&self) -> bool {
+        self.cuadro.is_some()
+    }
+
+    /// Dónde va el cuadro: centrado en la selección, sin salirse del monitor.
+    fn rect_cuadro(&self) -> Option<Rect> {
+        let c = self.cuadro.as_ref()?;
+        let sel = self.seleccion?;
+        let (ancho, alto) = c.tamano();
+        let (ancho, alto) = (self.px(ancho), self.px(alto));
+        let (cx, cy) = sel.centro();
+        Some(dentro_de(
+            &Rect::nuevo(cx - ancho / 2, cy - alto / 2, ancho, alto),
+            &monitor_de(&sel, &self.monitores),
+        ))
+    }
+
+    fn parte_cuadro_en(&self, p: Punto) -> Option<ParteCuadro> {
+        let (c, caja) = (self.cuadro.as_ref()?, self.rect_cuadro()?);
+        c.parte_en(&caja, |v| self.px(v), p)
+    }
+
+    fn cerrar_cuadro(&mut self, aceptado: bool) -> Orden {
+        self.cuadro = None;
+        self.pasos_cerrados(aceptado)
+    }
+
+    /// Lo escrito en el campo con el foco pasa al paso (se ve en la captura al momento).
+    fn cuadro_cambiado(&mut self) -> Orden {
+        let Some(c) = &self.cuadro else {
+            return Orden::Nada;
+        };
+        let (k, texto) = (c.foco, c.textos[c.foco].clone());
+        self.poner_texto(k, &texto);
+        Orden::Repintar
+    }
+
+    fn tecla_en_cuadro(&mut self, vk: u16, ctrl: bool, mayus: bool) -> Orden {
+        let Some(c) = &mut self.cuadro else {
+            return Orden::Nada;
+        };
+        match (vk, ctrl) {
+            (teclas::ESCAPE, _) => self.cerrar_cuadro(false),
+            (teclas::ENTER, _) if c.foco + 1 < c.textos.len() => {
+                c.foco += 1;
+                Orden::Repintar
+            }
+            (teclas::ENTER, _) => self.cerrar_cuadro(true),
+            (teclas::TABULADOR, _) => {
+                c.mover_foco(mayus);
+                Orden::Repintar
+            }
+            (teclas::ARRIBA, _) => {
+                c.mover_foco(true);
+                Orden::Repintar
+            }
+            (teclas::ABAJO, _) => {
+                c.mover_foco(false);
+                Orden::Repintar
+            }
+            (0x56, true) => Orden::Pegar, // Ctrl+V
+            _ => Orden::Nada,
+        }
+    }
+
+    fn clic_en_cuadro(&mut self, p: Punto) -> Orden {
+        match self.parte_cuadro_en(p) {
+            Some(ParteCuadro::Campo(i)) => {
+                if let Some(c) = &mut self.cuadro {
+                    c.foco = i;
+                }
+                Orden::Repintar
+            }
+            Some(ParteCuadro::Leyenda) => {
+                let si = self.cuadro.as_mut().map(|c| {
+                    c.leyenda = !c.leyenda;
+                    c.leyenda
+                });
+                self.poner_leyenda(si.unwrap_or(false));
+                Orden::Repintar
+            }
+            Some(ParteCuadro::Aceptar) => self.cerrar_cuadro(true),
+            Some(ParteCuadro::Cancelar) => self.cerrar_cuadro(false),
+            None => Orden::Nada,
+        }
+    }
+
     /// El cuadro de textos se cerró. Si se canceló, se restauran los textos de antes.
     pub fn pasos_cerrados(&mut self, aceptado: bool) -> Orden {
         let respaldo = self.respaldo.take();
@@ -664,6 +702,14 @@ impl Superposicion {
 
     /// Carácter escrito (WM_CHAR) mientras se edita un texto.
     pub fn caracter(&mut self, c: char) -> Orden {
+        if let Some(cuadro) = &mut self.cuadro {
+            match c {
+                '\u{8}' => cuadro.borrar(),
+                c if (c as u32) < 0x20 => return Orden::Nada,
+                c => cuadro.escribir(&c.to_string()),
+            }
+            return self.cuadro_cambiado();
+        }
         if self.editando.is_none() {
             return Orden::Nada;
         }
@@ -679,6 +725,10 @@ impl Superposicion {
 
     /// Pega texto del portapapeles en el texto que se está escribiendo.
     pub fn pegar(&mut self, texto: &str) -> Orden {
+        if let Some(cuadro) = &mut self.cuadro {
+            cuadro.escribir(texto);
+            return self.cuadro_cambiado();
+        }
         let limpio: String = texto
             .replace("\r\n", "\n")
             .chars()
@@ -781,7 +831,7 @@ impl Superposicion {
             rotulos: &self.rotulos,
         };
         escena.dibujar(&mut self.vista, &z);
-        self.actualizar_dibs(&z);
+        self.actualizar_oscuro(&z);
     }
 
     // ---------- Barras ----------
@@ -826,10 +876,12 @@ impl Superposicion {
 
     /// Botones de la barra de acciones (sin «Compartir enlace» si no hay Google Drive).
     fn acciones(&self) -> impl Iterator<Item = &'static Info> {
-        let compartir = self.compartir;
-        ACCIONES
-            .iter()
-            .filter(move |b| compartir || b.0 != Boton::Accion(Accion::Compartir))
+        let (compartir, imprimir) = (self.compartir, self.imprimir);
+        ACCIONES.iter().filter(move |b| match b.0 {
+            Boton::Accion(Accion::Compartir) => compartir,
+            Boton::Accion(Accion::Imprimir) => imprimir,
+            _ => true,
+        })
     }
 
     fn botones(&self) -> Vec<(Boton, Rect)> {
@@ -888,7 +940,8 @@ impl Superposicion {
         }
         let (herr, _) = self.barras()?;
         let color = self.botones().into_iter().find(|b| b.0 == Boton::Color)?.1;
-        let (ancho, alto) = (self.px(5 * 30 + 16), self.px(2 * 30 + 44 + 34 + 16));
+        let alto_mas = if self.mas_colores { 34 } else { 0 };
+        let (ancho, alto) = (self.px(5 * 30 + 16), self.px(2 * 30 + 44 + alto_mas + 16));
         let monitor = monitor_de(&herr, &self.monitores);
         let a_la_derecha = herr.derecha() + self.px(6) + ancho <= monitor.derecha();
         let x = if a_la_derecha {
@@ -934,6 +987,9 @@ impl Superposicion {
                 ),
             )
         }));
+        if !self.mas_colores {
+            return v;
+        }
         v.push((
             ElementoPaleta::MasColores,
             Rect::nuevo(
@@ -988,6 +1044,13 @@ impl Superposicion {
     }
 
     pub fn puntero(&self, p: Punto) -> Puntero {
+        if self.cuadro.is_some() {
+            return match self.parte_cuadro_en(p) {
+                Some(ParteCuadro::Campo(_)) => Puntero::Texto,
+                Some(_) => Puntero::Mano,
+                None => Puntero::Cruz,
+            };
+        }
         if self.boton_en(p).is_some() || self.elementos_paleta().iter().any(|e| e.1.contiene(p)) {
             return Puntero::Mano;
         }
@@ -1106,6 +1169,10 @@ impl Superposicion {
     }
 
     pub fn raton_abajo(&mut self, p: Punto) -> Orden {
+        if self.cuadro.is_some() {
+            self.raton = p;
+            return self.clic_en_cuadro(p);
+        }
         self.raton = p;
         // La paleta abierta recibe el clic; fuera de ella, se cierra.
         if self.paleta {
@@ -1196,6 +1263,15 @@ impl Superposicion {
     }
 
     pub fn raton_mueve(&mut self, p: Punto) -> Orden {
+        if self.cuadro.is_some() {
+            let antes = self.parte_cuadro_en(self.raton);
+            self.raton = p;
+            return if antes != self.parte_cuadro_en(p) {
+                Orden::Repintar
+            } else {
+                Orden::Nada
+            };
+        }
         let antes = (self.boton_en(self.raton), self.puntero(self.raton));
         self.raton = p;
         match self.arrastre {
@@ -1273,6 +1349,9 @@ impl Superposicion {
     }
 
     pub fn raton_arriba(&mut self, p: Punto) -> Orden {
+        if self.cuadro.is_some() {
+            return Orden::Nada;
+        }
         self.raton = p;
         let arrastre = std::mem::replace(&mut self.arrastre, Arrastre::Ninguno);
         match arrastre {
@@ -1335,6 +1414,9 @@ impl Superposicion {
     }
 
     pub fn doble_clic(&mut self, p: Punto) -> Orden {
+        if self.cuadro.is_some() {
+            return self.clic_en_cuadro(p);
+        }
         // Doble clic sobre un número: editar los textos (con el foco en ese paso).
         if let Some(k) = self
             .seleccion
@@ -1351,6 +1433,9 @@ impl Superposicion {
     }
 
     pub fn clic_derecho(&mut self) -> Orden {
+        if self.cuadro.is_some() {
+            return Orden::Nada;
+        }
         if self.editando.is_some() {
             self.confirmar_texto();
             Orden::Repintar
@@ -1372,20 +1457,23 @@ impl Superposicion {
     }
 
     pub fn tecla(&mut self, vk: u16, ctrl: bool, mayus: bool) -> Orden {
+        if self.cuadro.is_some() {
+            return self.tecla_en_cuadro(vk, ctrl, mayus);
+        }
         // Escribiendo un texto: las letras llegan por `caracter`; aquí solo las teclas especiales.
         if self.editando.is_some() {
             return match (vk, ctrl) {
-                (v, _) if v == VK_ESCAPE.0 => {
+                (v, _) if v == teclas::ESCAPE => {
                     self.confirmar_texto();
                     Orden::Repintar
                 }
-                (v, false) if v == VK_RETURN.0 && mayus => self.editar_texto(|t| t.push('\n')),
-                (v, false) if v == VK_RETURN.0 => {
+                (v, false) if v == teclas::ENTER && mayus => self.editar_texto(|t| t.push('\n')),
+                (v, false) if v == teclas::ENTER => {
                     self.confirmar_texto();
                     Orden::Repintar
                 }
-                (v, false) if v == VK_BACK.0 => Orden::Nada, // llega como WM_CHAR
-                (0x56, true) => Orden::Pegar,                // Ctrl+V
+                (v, false) if v == teclas::RETROCESO => Orden::Nada, // llega como WM_CHAR
+                (0x56, true) => Orden::Pegar,                        // Ctrl+V
                 (0x5A, true) => self.deshacer(),
                 (0x43 | 0x53 | 0x44 | 0x50, true) => {
                     self.confirmar_texto();
@@ -1396,7 +1484,7 @@ impl Superposicion {
         }
         let hay = self.seleccion.is_some();
         match (vk, ctrl) {
-            (v, _) if v == VK_ESCAPE.0 => {
+            (v, _) if v == teclas::ESCAPE => {
                 if self.paleta {
                     self.paleta = false;
                     Orden::Repintar
@@ -1404,11 +1492,11 @@ impl Superposicion {
                     Orden::Cerrar
                 }
             }
-            (v, _) if v == VK_RETURN.0 => self.terminar(Accion::Copiar),
+            (v, _) if v == teclas::ENTER => self.terminar(Accion::Copiar),
             (0x43, true) => self.terminar(Accion::Copiar),
             (0x53, true) if mayus => self.terminar(Accion::GuardarComo),
             (0x53, true) => self.terminar(Accion::Guardar),
-            (0x50, true) => self.terminar(Accion::Imprimir),
+            (0x50, true) if self.imprimir => self.terminar(Accion::Imprimir),
             (0x44, true) if self.compartir => self.terminar(Accion::Compartir),
             (0x5A, true) if mayus => self.rehacer(),
             (0x5A, true) => self.deshacer(),
@@ -1449,61 +1537,20 @@ impl Superposicion {
         });
     }
 
-    // ---------- Pintado ----------
+    // ---------- Pintado (en memoria, igual en todos los sistemas) ----------
 
-    /// Copia una zona de la vista a los mapas de bits que se pintan (claro y oscurecido).
-    fn actualizar_dibs(&mut self, zona: &Rect) {
-        let Some(gdi) = &self.gdi else { return };
-        let total = self.vista.datos.len();
-        unsafe {
-            let claro = std::slice::from_raw_parts_mut(gdi.claro.bits, total);
-            let oscuro = std::slice::from_raw_parts_mut(gdi.oscuro.bits, total);
-            let r = zona.interseccion(&self.limites());
-            for y in r.y..r.abajo() {
-                let i = ((y * self.vista.ancho + r.x) * 4) as usize;
-                let n = (r.ancho * 4) as usize;
-                claro[i..i + n].copy_from_slice(&self.vista.datos[i..i + n]);
-            }
-            self.vista.oscurecer_en(oscuro, &r);
-        }
-    }
-
-    fn asegurar_gdi(&mut self) -> windows::core::Result<()> {
-        if self.gdi.is_some() {
-            return Ok(());
-        }
-        let (ancho, alto) = (self.trabajo.ancho, self.trabajo.alto);
-        let fuente = unsafe {
-            CreateFontW(
-                -self.px(14),
-                0,
-                0,
-                0,
-                FW_SEMIBOLD.0 as i32,
-                0,
-                0,
-                0,
-                DEFAULT_CHARSET,
-                OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS,
-                CLEARTYPE_QUALITY,
-                0,
-                w!("Segoe UI"),
-            )
-        };
-        self.gdi = Some(Gdi {
-            claro: Dib::nuevo(ancho, alto)?,
-            oscuro: Dib::nuevo(ancho, alto)?,
-            fuente,
-        });
-        let todo = self.limites();
-        self.actualizar_dibs(&todo);
-        Ok(())
+    /// Actualiza la versión oscurecida de una zona de la vista (el fondo fuera de la selección).
+    fn actualizar_oscuro(&mut self, zona: &Rect) {
+        let r = zona.interseccion(&self.limites());
+        self.vista.oscurecer_en(&mut self.oscuro.datos, &r);
     }
 
     fn consejo(&self) -> Option<String> {
         if let Some(a) = &self.aviso {
             return Some(a.clone());
+        }
+        if self.cuadro.is_some() {
+            return Some("Enter: siguiente   ·   Tab: cambiar de campo   ·   Esc: cancelar".into());
         }
         if self.editando.is_some() {
             return Some("Escribe   ·   Mayús+Enter: nueva línea   ·   Enter o clic fuera: terminar   ·   Rueda: tamaño".into());
@@ -1523,8 +1570,37 @@ impl Superposicion {
         )
     }
 
-    /// Dibuja una barra (fondo, botones e iconos) como imagen y la copia al contexto.
-    unsafe fn pintar_barra(&self, hdc: HDC, barra: &Rect, botones: &[(Boton, Rect)]) {
+    /// Texto de la interfaz (barras, avisos): Segoe UI / sans del sistema, seminegrita, 14 px.
+    fn texto_ui(&self, texto: &str) -> Rc<Mascara> {
+        self.rotulos.mascara_peso(
+            texto,
+            self.px(14),
+            crate::fuente::SEMINEGRITA,
+            Disposicion::Linea,
+        )
+    }
+
+    /// Ancho de un texto de la interfaz.
+    fn medir(&self, texto: &str) -> i32 {
+        self.texto_ui(texto).ancho - 2
+    }
+
+    /// Escribe un texto de la interfaz centrado en `r` (en blanco, recortado a `r`).
+    fn escribir(&self, l: &mut Imagen, r: &Rect, texto: &str) {
+        let m = self.texto_ui(texto);
+        let (x, y) = (r.x + (r.ancho - m.ancho) / 2, r.y + (r.alto - m.alto) / 2);
+        pintar_mascara(l, r, &m, x, y, BLANCO_BGRA);
+    }
+
+    /// Caja de la interfaz: fondo oscuro, borde y texto centrado.
+    fn cartel(&self, l: &mut Imagen, r: &Rect, texto: &str) {
+        l.rellenar(r, FONDO_BARRA_BGRA);
+        marco(l, r, BORDE_BARRA_BGRA);
+        self.escribir(l, r, texto);
+    }
+
+    /// Dibuja una barra (fondo, botones e iconos).
+    fn pintar_barra(&self, l: &mut Imagen, barra: &Rect, botones: &[(Boton, Rect)]) {
         let mut img = Imagen::nueva(barra.ancho, barra.alto, FONDO_BARRA_BGRA);
         let todo = img.limites();
         let encima = self.boton_en(self.raton);
@@ -1573,26 +1649,11 @@ impl Superposicion {
                 }
             }
         }
-        unsafe {
-            SetDIBitsToDevice(
-                hdc,
-                barra.x,
-                barra.y,
-                barra.ancho as u32,
-                barra.alto as u32,
-                0,
-                0,
-                0,
-                barra.alto as u32,
-                img.datos.as_ptr() as *const _,
-                &cabecera_32(barra.ancho, barra.alto),
-                DIB_RGB_COLORS,
-            );
-            marco(hdc, barra, BORDE_BARRA);
-        }
+        l.pegar(&img, barra.x, barra.y);
+        marco(l, barra, BORDE_BARRA_BGRA);
     }
 
-    unsafe fn pintar_paleta(&self, hdc: HDC, r: &Rect) {
+    fn pintar_paleta(&self, l: &mut Imagen, r: &Rect) {
         let mut img = Imagen::nueva(r.ancho, r.alto, FONDO_BARRA_BGRA);
         let todo = img.limites();
         let opciones = self.opciones_grosor();
@@ -1605,13 +1666,8 @@ impl Superposicion {
                     let c = (local.centro().0 as f32, local.centro().1 as f32);
                     let radio = local.ancho as f32 * 0.36;
                     if elegido || encima {
-                        circulo(
-                            &mut img,
-                            &todo,
-                            c,
-                            radio + 3.0,
-                            if elegido { ACENTO_BGRA } else { TINTA_BGRA },
-                        );
+                        let aro = if elegido { ACENTO_BGRA } else { TINTA_BGRA };
+                        circulo(&mut img, &todo, c, radio + 3.0, aro);
                         circulo(&mut img, &todo, c, radio + 1.5, FONDO_BARRA_BGRA);
                     }
                     circulo(&mut img, &todo, c, radio, PALETA[i].0);
@@ -1637,9 +1693,9 @@ impl Superposicion {
                             "A",
                             self.px([12, 16, 22][i]),
                             true,
-                            crate::anotaciones::Disposicion::Linea,
+                            Disposicion::Linea,
                         );
-                        crate::anotaciones::pintar_mascara(
+                        pintar_mascara(
                             &mut img,
                             &todo,
                             &m,
@@ -1650,7 +1706,7 @@ impl Superposicion {
                     } else {
                         let medio = [1.5, 3.0, 5.0][i] * self.escala;
                         let largo = local.ancho as f32 * 0.28;
-                        crate::anotaciones::linea(
+                        linea(
                             &mut img,
                             &todo,
                             (c.0 - largo, c.1),
@@ -1675,35 +1731,20 @@ impl Superposicion {
                 }
             }
         }
-        unsafe {
-            SetDIBitsToDevice(
-                hdc,
-                r.x,
-                r.y,
-                r.ancho as u32,
-                r.alto as u32,
-                0,
-                0,
-                0,
-                r.alto as u32,
-                img.datos.as_ptr() as *const _,
-                &cabecera_32(r.ancho, r.alto),
-                DIB_RGB_COLORS,
-            );
-            marco(hdc, r, BORDE_BARRA);
-            if let Some((_, mas)) = self
-                .elementos_paleta()
-                .into_iter()
-                .find(|e| e.0 == ElementoPaleta::MasColores)
-            {
-                escribir(hdc, &mas, "Más colores…");
-            }
+        l.pegar(&img, r.x, r.y);
+        marco(l, r, BORDE_BARRA_BGRA);
+        if let Some((_, mas)) = self
+            .elementos_paleta()
+            .into_iter()
+            .find(|e| e.0 == ElementoPaleta::MasColores)
+        {
+            self.escribir(l, &mas, "Más colores…");
         }
     }
 
     /// Descripción del botón bajo el ratón, junto a él y por fuera de la selección.
-    unsafe fn pintar_descripcion(&self, hdc: HDC, sel: &Rect, monitor: &Rect) {
-        if self.arrastre != Arrastre::Ninguno || self.paleta {
+    fn pintar_descripcion(&self, l: &mut Imagen, sel: &Rect, monitor: &Rect) {
+        if self.arrastre != Arrastre::Ninguno || self.paleta || self.cuadro.is_some() {
             return;
         }
         let Some((b, r)) = self
@@ -1715,7 +1756,7 @@ impl Superposicion {
         };
         let (_, _, nombre, atajo) = Self::info(b);
         let texto = format!("{nombre}   {atajo}");
-        let ancho = unsafe { medir(hdc, &texto) } + self.px(20);
+        let ancho = self.medir(&texto) + self.px(20);
         let alto = self.px(28);
         let separacion = self.px(8);
         let vertical = HERRAMIENTAS.iter().any(|h| h.0 == b);
@@ -1745,464 +1786,343 @@ impl Superposicion {
             .or_else(|| candidatos.iter().find(|c| en_pantalla(c)))
             .copied()
             .unwrap_or_else(|| dentro_de(&candidatos[0], monitor));
-        unsafe {
-            rellenar(hdc, &caja, FONDO_BARRA);
-            marco(hdc, &caja, BORDE_BARRA);
-            escribir(hdc, &caja, &texto);
+        self.cartel(l, &caja, &texto);
+    }
+
+    /// Dibuja la superposición completa (fondo oscurecido, selección, barras, avisos…) y la
+    /// devuelve. La ventana de cada sistema solo tiene que copiar esta imagen a la pantalla.
+    /// La última imagen compuesta.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn lienzo(&self) -> &Imagen {
+        &self.lienzo
+    }
+
+    pub fn componer(&mut self) -> &Imagen {
+        let mut l = std::mem::replace(&mut self.lienzo, Imagen::nueva(0, 0, [0; 4]));
+        if (l.ancho, l.alto) != (self.oscuro.ancho, self.oscuro.alto) {
+            l = Imagen::nueva(self.oscuro.ancho, self.oscuro.alto, [0, 0, 0, 255]);
         }
+        l.datos.copy_from_slice(&self.oscuro.datos);
+        self.dibujar_interfaz(&mut l);
+        self.lienzo = l;
+        &self.lienzo
     }
 
-    /// Pinta la superposición completa en `destino` (doble búfer: sin parpadeo).
-    ///
-    /// # Safety
-    /// `destino` debe ser un contexto de dispositivo válido.
-    pub unsafe fn pintar(&mut self, destino: HDC) -> windows::core::Result<()> {
-        self.asegurar_gdi()?;
-        let gdi = self.gdi.as_ref().expect("creado arriba");
-        let (ancho, alto) = (self.trabajo.ancho, self.trabajo.alto);
-        unsafe {
-            let mem = CreateCompatibleDC(Some(destino));
-            let bufer = CreateCompatibleBitmap(destino, ancho, alto);
-            let bufer_anterior = SelectObject(mem, bufer.into());
-            let origen = CreateCompatibleDC(Some(destino));
-
-            let anterior = SelectObject(origen, gdi.oscuro.mapa.into());
-            let _ = BitBlt(mem, 0, 0, ancho, alto, Some(origen), 0, 0, SRCCOPY);
-            SelectObject(mem, gdi.fuente.into());
-            SetBkMode(mem, TRANSPARENT);
-            SetTextColor(mem, BLANCO);
-
-            let monitor_raton = monitor_de(
-                &Rect::nuevo(self.raton.0, self.raton.1, 1, 1),
-                &self.monitores,
-            );
-            match self.seleccion {
-                Some(s) => {
-                    SelectObject(origen, gdi.claro.mapa.into());
-                    let _ = BitBlt(
-                        mem,
-                        s.x,
-                        s.y,
-                        s.ancho,
-                        s.alto,
-                        Some(origen),
-                        s.x,
-                        s.y,
-                        SRCCOPY,
-                    );
-                    marco(mem, &s.inflado(1), ACENTO);
-                    let monitor = monitor_de(&s, &self.monitores);
-
-                    // Tiradores para redimensionar.
-                    if matches!(
-                        self.arrastre,
-                        Arrastre::Ninguno
-                            | Arrastre::Redimensionando { .. }
-                            | Arrastre::MoviendoSeleccion { .. }
-                    ) {
-                        let t = self.px(7);
-                        let (xs, ys) = (
-                            [s.x, s.x + s.ancho / 2, s.derecha()],
-                            [s.y, s.y + s.alto / 2, s.abajo()],
-                        );
-                        for (i, x) in xs.iter().enumerate() {
-                            for (j, y) in ys.iter().enumerate() {
-                                if i == 1 && j == 1 {
-                                    continue;
-                                }
-                                let r = Rect::nuevo(x - t / 2, y - t / 2, t, t);
-                                rellenar(mem, &r, BLANCO);
-                                marco(mem, &r, ACENTO);
-                            }
-                        }
-                    }
-
-                    let texto = format!("{} × {}", s.ancho, s.alto);
-                    let etiqueta =
-                        posicion_etiqueta(&s, &monitor, self.px(96), self.px(24), self.px(6));
-                    rellenar(mem, &etiqueta, FONDO_BARRA);
-                    escribir(mem, &etiqueta, &texto);
-
-                    if let Arrastre::Censurando(inicio, fin) = self.arrastre {
-                        let zona = Rect::desde_puntos(inicio, fin).interseccion(&s);
-                        if !zona.vacio() {
-                            marco(mem, &zona, AMARILLO_GDI);
-                            marco(mem, &zona.inflado(-1), AMARILLO_GDI);
-                        }
-                    }
-                    // Texto en edición: recuadro discontinuo y cursor.
-                    if let Some((i, _)) = self.editando {
-                        let escena = self.escena();
-                        let caja = escena.caja(&self.anotaciones[i]).inflado(self.px(4));
-                        marco(mem, &caja, ACENTO);
-                        if let Some(c) = escena.cursor_texto(i) {
-                            let col = self.anotaciones[i].color();
-                            rellenar(mem, &c, rgb(col[2], col[1], col[0]));
-                        }
-                    }
-                    let botones = self.botones();
-                    if let Some((herr, acc)) = self.barras() {
-                        self.pintar_barra(mem, &herr, &botones);
-                        self.pintar_barra(mem, &acc, &botones);
-                    }
-                    if let Some(p) = self.rect_paleta() {
-                        self.pintar_paleta(mem, &p);
-                    }
-                    self.pintar_descripcion(mem, &s, &monitor);
-                    if let Some(consejo) = self.consejo() {
-                        let ancho = medir(mem, &consejo) + self.px(28);
-                        let x = monitor.centro().0 - ancho / 2;
-                        // Arriba; si tapa una barra o la paleta, abajo.
-                        let arriba = Rect::nuevo(x, monitor.y + self.px(16), ancho, self.px(32));
-                        let abajo =
-                            Rect::nuevo(x, monitor.abajo() - self.px(48), ancho, self.px(32));
-                        let mut ocupado: Vec<Rect> =
-                            self.barras().map(|(h, a)| vec![h, a]).unwrap_or_default();
-                        ocupado.extend(self.rect_paleta());
-                        ocupado.push(etiqueta);
-                        let libre = |r: &Rect| ocupado.iter().all(|o| o.interseccion(r).vacio());
-                        let izquierda = monitor.x + self.px(16);
-                        let candidatos = [
-                            arriba,
-                            abajo,
-                            Rect::nuevo(izquierda, arriba.y, ancho, arriba.alto),
-                            Rect::nuevo(izquierda, abajo.y, ancho, abajo.alto),
-                        ];
-                        let aviso = candidatos.into_iter().find(libre).unwrap_or(arriba);
-                        rellenar(mem, &aviso, FONDO_BARRA);
-                        marco(mem, &aviso, BORDE_BARRA);
-                        escribir(mem, &aviso, &consejo);
-                    }
-                }
-                None => {
-                    let texto = "Arrastra para elegir el área   ·   Ctrl+A: pantalla completa   ·   Esc para salir";
-                    let ancho_aviso = medir(mem, texto) + self.px(32);
-                    let aviso = Rect::nuevo(
-                        monitor_raton.centro().0 - ancho_aviso / 2,
-                        monitor_raton.y + self.px(16),
-                        ancho_aviso,
-                        self.px(36),
-                    );
-                    rellenar(mem, &aviso, FONDO_BARRA);
-                    marco(mem, &aviso, BORDE_BARRA);
-                    escribir(mem, &aviso, texto);
-                }
-            }
-
-            let _ = BitBlt(destino, 0, 0, ancho, alto, Some(mem), 0, 0, SRCCOPY);
-            SelectObject(origen, anterior);
-            let _ = DeleteDC(origen);
-            SelectObject(mem, bufer_anterior);
-            let _ = DeleteObject(bufer.into());
-            let _ = DeleteDC(mem);
-        }
-        Ok(())
-    }
-}
-
-fn a_rect(r: &Rect) -> RECT {
-    RECT {
-        left: r.x,
-        top: r.y,
-        right: r.derecha(),
-        bottom: r.abajo(),
-    }
-}
-
-unsafe fn rellenar(hdc: HDC, r: &Rect, color: COLORREF) {
-    unsafe {
-        let pincel = CreateSolidBrush(color);
-        FillRect(hdc, &a_rect(r), pincel);
-        let _ = DeleteObject(pincel.into());
-    }
-}
-
-unsafe fn marco(hdc: HDC, r: &Rect, color: COLORREF) {
-    unsafe {
-        let pincel = CreateSolidBrush(color);
-        FrameRect(hdc, &a_rect(r), pincel);
-        let _ = DeleteObject(pincel.into());
-    }
-}
-
-unsafe fn escribir(hdc: HDC, r: &Rect, texto: &str) {
-    let mut t = Ancho::nuevo(texto);
-    let mut rect = a_rect(r);
-    unsafe {
-        DrawTextW(
-            hdc,
-            t.sin_nulo(),
-            &mut rect,
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+    fn dibujar_interfaz(&self, l: &mut Imagen) {
+        let monitor_raton = monitor_de(
+            &Rect::nuevo(self.raton.0, self.raton.1, 1, 1),
+            &self.monitores,
         );
-    }
-}
-
-/// Ancho en píxeles de un texto con la fuente seleccionada en `hdc`.
-unsafe fn medir(hdc: HDC, texto: &str) -> i32 {
-    let mut t = Ancho::nuevo(texto);
-    let mut r = RECT::default();
-    unsafe {
-        DrawTextW(hdc, t.sin_nulo(), &mut r, DT_SINGLELINE | DT_CALCRECT);
-    }
-    r.right - r.left
-}
-
-// ---------- Ventana ----------
-
-pub const WM_RESULTADO: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 2;
-pub const WM_SUPERPOSICION_CERRADA: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 3;
-const TEMPORIZADOR_AVISO: usize = 1;
-
-struct Ventana {
-    estado: Superposicion,
-    aplicacion: HWND,
-}
-
-fn punto(lparam: LPARAM) -> Punto {
-    (
-        (lparam.0 & 0xFFFF) as i16 as i32,
-        ((lparam.0 >> 16) & 0xFFFF) as i16 as i32,
-    )
-}
-
-/// Abre la superposición sobre todos los monitores. Al terminar envía `WM_RESULTADO`
-/// (con un `Box<Resultado>` en `lparam`) y `WM_SUPERPOSICION_CERRADA` a la aplicación.
-pub fn abrir(
-    aplicacion: HWND,
-    captura: Imagen,
-    origen: Rect,
-    monitores: &[Rect],
-) -> windows::core::Result<HWND> {
-    unsafe {
-        let instancia = windows::Win32::System::LibraryLoader::GetModuleHandleW(None)?;
-        let clase = WNDCLASSEXW {
-            cbSize: size_of::<WNDCLASSEXW>() as u32,
-            style: CS_DBLCLKS,
-            lpfnWndProc: Some(procedimiento),
-            hInstance: instancia.into(),
-            hCursor: LoadCursorW(None, IDC_CROSS)?,
-            lpszClassName: w!("Encuadre.Superposicion"),
-            ..Default::default()
+        let Some(s) = self.seleccion else {
+            let texto =
+                "Arrastra para elegir el área   ·   Ctrl+A: pantalla completa   ·   Esc para salir";
+            let ancho = self.medir(texto) + self.px(32);
+            let aviso = Rect::nuevo(
+                monitor_raton.centro().0 - ancho / 2,
+                monitor_raton.y + self.px(16),
+                ancho,
+                self.px(36),
+            );
+            self.cartel(l, &aviso, texto);
+            return;
         };
-        RegisterClassExW(&clase); // si ya estaba registrada, devuelve 0 y no pasa nada
+        l.copiar_zona(&self.vista, &s);
+        marco(l, &s.inflado(1), ACENTO_BGRA);
+        let monitor = monitor_de(&s, &self.monitores);
 
-        let relativos = monitores
-            .iter()
-            .map(|m| Rect::nuevo(m.x - origen.x, m.y - origen.y, m.ancho, m.alto))
-            .collect();
-        let ventana = Box::new(Ventana {
-            estado: Superposicion {
-                compartir: crate::nube::disponible(),
-                ..Superposicion::nueva(captura, relativos, 96)
-            },
-            aplicacion,
-        });
-        let hwnd = CreateWindowExW(
-            WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
-            w!("Encuadre.Superposicion"),
-            w!("Encuadre"),
-            WS_POPUP,
-            origen.x,
-            origen.y,
-            origen.ancho,
-            origen.alto,
-            None,
-            None,
-            Some(instancia.into()),
-            Some(Box::into_raw(ventana) as *const c_void),
-        )?;
-        if let Some(v) = ventana_de(hwnd) {
-            v.estado.escala = GetDpiForWindow(hwnd).max(96) as f32 / 96.0;
-        }
-        let _ = ShowWindow(hwnd, SW_SHOW);
-        let _ = SetForegroundWindow(hwnd);
-        Ok(hwnd)
-    }
-}
-
-unsafe fn ventana_de<'a>(hwnd: HWND) -> Option<&'a mut Ventana> {
-    unsafe { (GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Ventana).as_mut() }
-}
-
-/// Abre el cuadro de textos junto a la selección.
-unsafe fn abrir_pasos(hwnd: HWND, estado: &Superposicion, foco: usize) {
-    let Some(sel) = estado.seleccion else { return };
-    let mut r = RECT::default();
-    unsafe {
-        let _ = GetWindowRect(hwnd, &mut r);
-    }
-    let en_pantalla = |x: &Rect| Rect::nuevo(x.x + r.left, x.y + r.top, x.ancho, x.alto);
-    let monitor = monitor_de(&sel, &estado.monitores);
-    let resultado = pasos::abrir(
-        hwnd,
-        &estado.textos_pasos(),
-        estado.leyenda(),
-        foco,
-        estado.escala,
-        en_pantalla(&sel),
-        en_pantalla(&monitor),
-    );
-    if let Err(e) = resultado {
-        crate::rutas::error(&format!("No se pudo abrir el cuadro de textos: {e}"));
-    }
-}
-
-unsafe extern "system" fn procedimiento(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    unsafe {
-        if msg == WM_NCCREATE {
-            let creacion = &*(lparam.0 as *const CREATESTRUCTW);
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, creacion.lpCreateParams as isize);
-            return DefWindowProcW(hwnd, msg, wparam, lparam);
-        }
-        if msg == WM_NCDESTROY {
-            let p = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Ventana;
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-            if !p.is_null() {
-                drop(Box::from_raw(p));
-            }
-            return DefWindowProcW(hwnd, msg, wparam, lparam);
-        }
-        let Some(v) = ventana_de(hwnd) else {
-            return DefWindowProcW(hwnd, msg, wparam, lparam);
-        };
-        let mayus = GetKeyState(VK_SHIFT.0 as i32) < 0;
-        let ctrl = GetKeyState(VK_CONTROL.0 as i32) < 0;
-
-        let orden = match msg {
-            WM_ERASEBKGND => return LRESULT(1),
-            WM_PAINT => {
-                let mut ps = PAINTSTRUCT::default();
-                let hdc = BeginPaint(hwnd, &mut ps);
-                if let Err(e) = v.estado.pintar(hdc) {
-                    crate::rutas::error(&format!("No se pudo pintar la superposición: {e}"));
-                }
-                let _ = EndPaint(hwnd, &ps);
-                return LRESULT(0);
-            }
-            WM_SETCURSOR => {
-                let mut p = POINT::default();
-                let _ = GetCursorPos(&mut p);
-                let mut r = RECT::default();
-                let _ = GetWindowRect(hwnd, &mut r);
-                let cursor = match v.estado.puntero((p.x - r.left, p.y - r.top)) {
-                    Puntero::Mano => IDC_HAND,
-                    Puntero::Mover => IDC_SIZEALL,
-                    Puntero::Texto => IDC_IBEAM,
-                    Puntero::NorteSur => IDC_SIZENS,
-                    Puntero::EsteOeste => IDC_SIZEWE,
-                    Puntero::NoroesteSureste => IDC_SIZENWSE,
-                    Puntero::NoresteSuroeste => IDC_SIZENESW,
-                    Puntero::Cruz => IDC_CROSS,
-                };
-                if let Ok(c) = LoadCursorW(None, cursor) {
-                    SetCursor(Some(c));
-                }
-                return LRESULT(1);
-            }
-            WM_LBUTTONDOWN => {
-                SetCapture(hwnd);
-                v.estado.modificadores(mayus);
-                v.estado.raton_abajo(punto(lparam))
-            }
-            WM_MOUSEMOVE => {
-                v.estado.modificadores(mayus);
-                v.estado.raton_mueve(punto(lparam))
-            }
-            WM_LBUTTONUP => {
-                let _ = ReleaseCapture();
-                v.estado.raton_arriba(punto(lparam))
-            }
-            WM_LBUTTONDBLCLK => v.estado.doble_clic(punto(lparam)),
-            WM_RBUTTONUP => v.estado.clic_derecho(),
-            WM_MOUSEWHEEL => v.estado.rueda(((wparam.0 >> 16) as i16 as i32) / 120),
-            WM_KEYDOWN => v.estado.tecla(wparam.0 as u16, ctrl, mayus),
-            WM_CHAR => match char::from_u32(wparam.0 as u32) {
-                Some(c) if !ctrl || c == '\u{8}' => v.estado.caracter(c),
-                _ => Orden::Nada,
-            },
-            WM_TIMER if wparam.0 == TEMPORIZADOR_AVISO => {
-                let _ = KillTimer(Some(hwnd), TEMPORIZADOR_AVISO);
-                v.estado.quitar_aviso();
-                Orden::Repintar
-            }
-            // Mensajes del cuadro de textos (el texto se ve en la captura mientras se escribe).
-            WM_PASO_TEXTO => {
-                let texto = &*(lparam.0 as *const String);
-                v.estado.poner_texto(wparam.0, texto);
-                Orden::Repintar
-            }
-            WM_PASOS_LEYENDA => {
-                v.estado.poner_leyenda(wparam.0 == 1);
-                Orden::Repintar
-            }
-            WM_PASOS_CERRADO => v.estado.pasos_cerrados(wparam.0 == 1),
-            WM_DESTROY => {
-                let _ = PostMessageW(
-                    Some(v.aplicacion),
-                    WM_SUPERPOSICION_CERRADA,
-                    WPARAM(0),
-                    LPARAM(0),
-                );
-                return LRESULT(0);
-            }
-            _ => return DefWindowProcW(hwnd, msg, wparam, lparam),
-        };
-
-        match orden {
-            Orden::Nada => {}
-            Orden::Repintar => {
-                let _ = InvalidateRect(Some(hwnd), None, false);
-            }
-            Orden::Aviso => {
-                SetTimer(Some(hwnd), TEMPORIZADOR_AVISO, 1300, None);
-                let _ = InvalidateRect(Some(hwnd), None, false);
-            }
-            Orden::Pasos { foco } => {
-                let _ = InvalidateRect(Some(hwnd), None, false);
-                abrir_pasos(hwnd, &v.estado, foco);
-            }
-            Orden::MasColores => {
-                let _ = InvalidateRect(Some(hwnd), None, false);
-                if let Some(c) = crate::dialogos::elegir_color(hwnd, v.estado.color_actual()) {
-                    v.estado.poner_color(c);
-                    let _ = InvalidateRect(Some(hwnd), None, false);
-                }
-            }
-            Orden::Pegar => {
-                if let Some(t) = crate::portapapeles::leer_texto(hwnd) {
-                    v.estado.pegar(&t);
-                    let _ = InvalidateRect(Some(hwnd), None, false);
-                }
-            }
-            Orden::Terminar(accion) => {
-                if let Some(imagen) = v.estado.resultado() {
-                    let _ = ShowWindow(hwnd, SW_HIDE);
-                    let resultado = Box::into_raw(Box::new(Resultado { imagen, accion }));
-                    if PostMessageW(
-                        Some(v.aplicacion),
-                        WM_RESULTADO,
-                        WPARAM(0),
-                        LPARAM(resultado as isize),
-                    )
-                    .is_err()
-                    {
-                        drop(Box::from_raw(resultado));
+        // Tiradores para redimensionar.
+        if matches!(
+            self.arrastre,
+            Arrastre::Ninguno
+                | Arrastre::Redimensionando { .. }
+                | Arrastre::MoviendoSeleccion { .. }
+        ) {
+            let t = self.px(7);
+            let (xs, ys) = (
+                [s.x, s.x + s.ancho / 2, s.derecha()],
+                [s.y, s.y + s.alto / 2, s.abajo()],
+            );
+            for (i, x) in xs.iter().enumerate() {
+                for (j, y) in ys.iter().enumerate() {
+                    if i == 1 && j == 1 {
+                        continue;
                     }
-                    let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+                    let r = Rect::nuevo(x - t / 2, y - t / 2, t, t);
+                    l.rellenar(&r, BLANCO_BGRA);
+                    marco(l, &r, ACENTO_BGRA);
                 }
             }
-            Orden::Cerrar => {
-                let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+
+        let texto = format!("{} × {}", s.ancho, s.alto);
+        let etiqueta = posicion_etiqueta(&s, &monitor, self.px(96), self.px(24), self.px(6));
+        l.rellenar(&etiqueta, FONDO_BARRA_BGRA);
+        self.escribir(l, &etiqueta, &texto);
+
+        if let Arrastre::Censurando(inicio, fin) = self.arrastre {
+            let zona = Rect::desde_puntos(inicio, fin).interseccion(&s);
+            if !zona.vacio() {
+                marco(l, &zona, AMARILLO_UI);
+                marco(l, &zona.inflado(-1), AMARILLO_UI);
             }
         }
-        LRESULT(0)
+        // Texto en edición: recuadro y cursor.
+        if let Some((i, _)) = self.editando {
+            let escena = self.escena();
+            let caja = escena.caja(&self.anotaciones[i]).inflado(self.px(4));
+            marco(l, &caja, ACENTO_BGRA);
+            if let Some(c) = escena.cursor_texto(i) {
+                l.rellenar(&c, self.anotaciones[i].color());
+            }
+        }
+        let botones = self.botones();
+        if let Some((herr, acc)) = self.barras() {
+            self.pintar_barra(l, &herr, &botones);
+            self.pintar_barra(l, &acc, &botones);
+        }
+        if let Some(p) = self.rect_paleta() {
+            self.pintar_paleta(l, &p);
+        }
+        self.pintar_descripcion(l, &s, &monitor);
+        if let Some(consejo) = self.consejo() {
+            let ancho = self.medir(&consejo) + self.px(28);
+            let x = monitor.centro().0 - ancho / 2;
+            // Arriba; si tapa una barra, la paleta o el tamaño, en otro sitio libre.
+            let arriba = Rect::nuevo(x, monitor.y + self.px(16), ancho, self.px(32));
+            let abajo = Rect::nuevo(x, monitor.abajo() - self.px(48), ancho, self.px(32));
+            let mut ocupado: Vec<Rect> = self.barras().map(|(h, a)| vec![h, a]).unwrap_or_default();
+            ocupado.extend(self.rect_paleta());
+            ocupado.push(etiqueta);
+            let libre = |r: &Rect| ocupado.iter().all(|o| o.interseccion(r).vacio());
+            let izquierda = monitor.x + self.px(16);
+            let candidatos = [
+                arriba,
+                abajo,
+                Rect::nuevo(izquierda, arriba.y, ancho, arriba.alto),
+                Rect::nuevo(izquierda, abajo.y, ancho, abajo.alto),
+            ];
+            let aviso = candidatos.into_iter().find(libre).unwrap_or(arriba);
+            self.cartel(l, &aviso, &consejo);
+        }
+        if let (Some(c), Some(caja)) = (&self.cuadro, self.rect_cuadro()) {
+            self.pintar_cuadro(l, c, &caja);
+        }
     }
+
+    /// Texto con fuente, peso y color dados; alineado a la izquierda (o centrado) y recortado a `r`.
+    #[allow(clippy::too_many_arguments)]
+    fn texto_en(
+        &self,
+        l: &mut Imagen,
+        r: &Rect,
+        texto: &str,
+        px: i32,
+        peso: i32,
+        color: Color,
+        centrado: bool,
+    ) {
+        let m = self
+            .rotulos
+            .mascara_peso(texto, self.px(px), peso, Disposicion::Linea);
+        let x = if centrado {
+            r.x + (r.ancho - m.ancho) / 2
+        } else {
+            r.x
+        };
+        pintar_mascara(l, r, &m, x, r.y + (r.alto - m.alto) / 2, color);
+    }
+
+    /// Cuadro «Textos de los pasos» (claro, como un diálogo del sistema).
+    fn pintar_cuadro(&self, l: &mut Imagen, c: &CuadroPasos, caja: &Rect) {
+        use crate::fuente::{NEGRITA, NORMAL};
+        const FONDO: Color = [250, 250, 250, 255];
+        const BORDE: Color = [200, 196, 196, 255];
+        const GRIS: Color = [128, 122, 122, 255];
+        const TINTA: Color = [36, 32, 32, 255];
+        let px = |v: i32| self.px(v);
+        caja_redondeada(
+            l,
+            &caja.inflado(px(1)),
+            &caja.inflado(px(1)),
+            px(10) as f32,
+            FONDO,
+            BORDE,
+            1.5,
+        );
+        let ancho_util = caja.ancho - 2 * px(cuadro_pasos::MARGEN);
+        let x = caja.x + px(cuadro_pasos::MARGEN);
+        self.texto_en(
+            l,
+            &Rect::nuevo(x, caja.y + px(10), ancho_util, px(22)),
+            "Textos de los pasos",
+            16,
+            NEGRITA,
+            TINTA,
+            false,
+        );
+        self.texto_en(
+            l,
+            &Rect::nuevo(x, caja.y + px(32), ancho_util, px(18)),
+            "Escribe qué indica cada número: se ve en la captura mientras escribes.",
+            12,
+            NORMAL,
+            GRIS,
+            false,
+        );
+        let pasos: Vec<Color> = self.escena().pasos().map(|p| p.4).collect();
+        let encima = self.parte_cuadro_en(self.raton);
+        for (parte, r) in c.partes(caja, px) {
+            match parte {
+                ParteCuadro::Campo(i) => {
+                    let centro = (x + px(cuadro_pasos::DIAMETRO) / 2, r.y + r.alto / 2);
+                    let color = pasos.get(i).copied().unwrap_or(ROJO);
+                    insignia(
+                        l,
+                        caja,
+                        centro,
+                        i + 1,
+                        px(cuadro_pasos::DIAMETRO) as f32 / 2.0 - 1.5,
+                        color,
+                        &self.rotulos,
+                        px(15),
+                    );
+                    let foco = c.foco == i;
+                    l.rellenar(&r, [255, 255, 255, 255]);
+                    marco(l, &r, if foco { ACENTO_BGRA } else { BORDE });
+                    if foco {
+                        marco(l, &r.inflado(-1), ACENTO_BGRA);
+                    }
+                    let interior = r.inflado(-px(8));
+                    let texto = &c.textos[i];
+                    let m = self.rotulos.mascara(
+                        if texto.is_empty() { " " } else { texto },
+                        px(15),
+                        false,
+                        Disposicion::Linea,
+                    );
+                    // Si no cabe, se ve el final (donde se escribe).
+                    let tx = if m.ancho > interior.ancho {
+                        interior.derecha() - m.ancho
+                    } else {
+                        interior.x
+                    };
+                    if texto.is_empty() && !foco {
+                        self.texto_en(
+                            l,
+                            &interior,
+                            &format!("Qué indica el número {}", i + 1),
+                            15,
+                            NORMAL,
+                            GRIS,
+                            false,
+                        );
+                    } else {
+                        pintar_mascara(
+                            l,
+                            &interior,
+                            &m,
+                            tx,
+                            interior.y + (interior.alto - m.alto) / 2,
+                            TINTA,
+                        );
+                    }
+                    if foco {
+                        let fin = if texto.is_empty() {
+                            interior.x
+                        } else {
+                            tx + m.ancho + px(1)
+                        };
+                        l.rellenar(
+                            &Rect::nuevo(
+                                fin.min(interior.derecha() - 1),
+                                interior.y + px(3),
+                                px(2).max(1),
+                                interior.alto - px(6),
+                            ),
+                            TINTA,
+                        );
+                    }
+                }
+                ParteCuadro::Leyenda => {
+                    let lado = px(16);
+                    let casilla = Rect::nuevo(r.x, r.y + (r.alto - lado) / 2, lado, lado);
+                    if c.leyenda {
+                        l.rellenar(&casilla, ACENTO_BGRA);
+                        let (a, b, d) = (
+                            (
+                                casilla.x as f32 + lado as f32 * 0.22,
+                                casilla.y as f32 + lado as f32 * 0.52,
+                            ),
+                            (
+                                casilla.x as f32 + lado as f32 * 0.42,
+                                casilla.y as f32 + lado as f32 * 0.72,
+                            ),
+                            (
+                                casilla.x as f32 + lado as f32 * 0.78,
+                                casilla.y as f32 + lado as f32 * 0.3,
+                            ),
+                        );
+                        linea(l, &casilla, a, b, px(2) as f32, [255, 255, 255, 255]);
+                        linea(l, &casilla, b, d, px(2) as f32, [255, 255, 255, 255]);
+                    } else {
+                        l.rellenar(&casilla, [255, 255, 255, 255]);
+                        marco(
+                            l,
+                            &casilla,
+                            if encima == Some(parte) {
+                                ACENTO_BGRA
+                            } else {
+                                GRIS
+                            },
+                        );
+                    }
+                    let texto = Rect::nuevo(
+                        casilla.derecha() + px(8),
+                        r.y,
+                        r.ancho - lado - px(8),
+                        r.alto,
+                    );
+                    self.texto_en(
+                        l,
+                        &texto,
+                        "Mostrar los textos como leyenda, en una esquina",
+                        14,
+                        NORMAL,
+                        TINTA,
+                        false,
+                    );
+                }
+                ParteCuadro::Aceptar | ParteCuadro::Cancelar => {
+                    let aceptar = parte == ParteCuadro::Aceptar;
+                    let (fondo, tinta) = match (aceptar, encima == Some(parte)) {
+                        (true, false) => (ACENTO_BGRA, [255, 255, 255, 255]),
+                        (true, true) => ([255, 160, 80, 255], [255, 255, 255, 255]),
+                        (false, false) => ([232, 228, 228, 255], TINTA),
+                        (false, true) => ([216, 212, 212, 255], TINTA),
+                    };
+                    caja_redondeada(l, &r, &r, px(6) as f32, fondo, fondo, 0.0);
+                    let texto = if aceptar { "Aceptar" } else { "Cancelar" };
+                    self.texto_en(
+                        l,
+                        &r,
+                        texto,
+                        14,
+                        if aceptar { NEGRITA } else { NORMAL },
+                        tinta,
+                        true,
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Borde de 1 píxel (recortado a la imagen).
+fn marco(l: &mut Imagen, r: &Rect, color: Color) {
+    l.rellenar(&Rect::nuevo(r.x, r.y, r.ancho, 1), color);
+    l.rellenar(&Rect::nuevo(r.x, r.abajo() - 1, r.ancho, 1), color);
+    l.rellenar(&Rect::nuevo(r.x, r.y, 1, r.alto), color);
+    l.rellenar(&Rect::nuevo(r.derecha() - 1, r.y, 1, r.alto), color);
 }
 
 #[cfg(test)]

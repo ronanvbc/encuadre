@@ -28,11 +28,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
-use crate::captura;
 use crate::nube::{self, Aviso, ErrorNube};
 use crate::rutas;
-use crate::superposicion::{self, Accion, Resultado, WM_RESULTADO, WM_SUPERPOSICION_CERRADA};
-use crate::texto::{Ancho, copiar_en};
+use crate::superposicion::{Accion, Resultado};
+use crate::win::captura;
+use crate::win::texto::{Ancho, copiar_en};
+use crate::win::ventana::{self, WM_RESULTADO, WM_SUPERPOSICION_CERRADA};
 
 const WM_BANDEJA: u32 = WM_APP + 1;
 /// Selección del icono con el teclado (NIN_SELECT | NINF_KEY).
@@ -89,7 +90,7 @@ fn avisar(aviso: Aviso) {
 
 /// Icono de la bandeja desde el .ico incrustado, eligiendo el tamaño adecuado a los ppp.
 fn cargar_icono() -> HICON {
-    const ICO: &[u8] = include_bytes!("../recursos/encuadre.ico");
+    const ICO: &[u8] = include_bytes!("../../recursos/encuadre.ico");
     let deseado = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16);
     let entrada = elegir_icono(ICO, deseado);
     match entrada {
@@ -224,12 +225,10 @@ fn capturar() {
     }
     let origen = captura::pantalla_virtual();
     match captura::capturar(&origen) {
-        Ok(imagen) => {
-            match superposicion::abrir(ventana(), imagen, origen, &captura::monitores()) {
-                Ok(hwnd) => con(|e| e.superposicion = Some(hwnd)),
-                Err(e) => rutas::error(&format!("No se pudo abrir la superposición: {e}")),
-            }
-        }
+        Ok(imagen) => match ventana::abrir(ventana(), imagen, origen, &captura::monitores()) {
+            Ok(hwnd) => con(|e| e.superposicion = Some(hwnd)),
+            Err(e) => rutas::error(&format!("No se pudo abrir la superposición: {e}")),
+        },
         Err(e) => {
             rutas::error(&format!("No se pudo capturar la pantalla: {e}"));
             notificar("Encuadre", "No se pudo capturar la pantalla.", true, None);
@@ -248,7 +247,7 @@ fn al_terminar(resultado: Resultado) {
     let nombre = rutas::nombre_captura(rutas::ahora());
     match resultado.accion {
         Accion::Copiar => {
-            if let Err(e) = crate::portapapeles::copiar(ventana(), &resultado.imagen, &png) {
+            if let Err(e) = crate::win::portapapeles::copiar(ventana(), &resultado.imagen, &png) {
                 rutas::error(&format!("No se pudo copiar al portapapeles: {e}"));
                 notificar(
                     "Encuadre",
@@ -290,34 +289,36 @@ fn al_terminar(resultado: Resultado) {
                 }
             }
         }
-        Accion::GuardarComo => match crate::dialogos::guardar_como(&rutas::capturas(), &nombre) {
-            Some(ruta) => match std::fs::write(&ruta, &png) {
-                Ok(()) => {
-                    rutas::info(&format!("Captura guardada: {}", ruta.display()));
-                    notificar(
-                        "Captura guardada",
-                        &format!(
-                            "{}
+        Accion::GuardarComo => {
+            match crate::win::dialogos::guardar_como(&rutas::capturas(), &nombre) {
+                Some(ruta) => match std::fs::write(&ruta, &png) {
+                    Ok(()) => {
+                        rutas::info(&format!("Captura guardada: {}", ruta.display()));
+                        notificar(
+                            "Captura guardada",
+                            &format!(
+                                "{}
 Pulsa aquí para verla.",
-                            ruta.file_name().unwrap_or_default().to_string_lossy()
-                        ),
-                        false,
-                        Some(ruta),
-                    );
-                }
-                Err(e) => {
-                    rutas::error(&format!("No se pudo guardar {}: {e}", ruta.display()));
-                    notificar(
-                        "Encuadre",
-                        &format!("No se pudo guardar la captura: {e}"),
-                        true,
-                        None,
-                    );
-                }
-            },
-            None => return, // cancelado: no se guarda en ningún sitio
-        },
-        Accion::Imprimir => match crate::dialogos::imprimir(&resultado.imagen) {
+                                ruta.file_name().unwrap_or_default().to_string_lossy()
+                            ),
+                            false,
+                            Some(ruta),
+                        );
+                    }
+                    Err(e) => {
+                        rutas::error(&format!("No se pudo guardar {}: {e}", ruta.display()));
+                        notificar(
+                            "Encuadre",
+                            &format!("No se pudo guardar la captura: {e}"),
+                            true,
+                            None,
+                        );
+                    }
+                },
+                None => return, // cancelado: no se guarda en ningún sitio
+            }
+        }
+        Accion::Imprimir => match crate::win::dialogos::imprimir(&resultado.imagen) {
             Ok(true) => rutas::info("Captura enviada a la impresora"),
             Ok(false) => return,
             Err(e) => {
@@ -338,7 +339,7 @@ Pulsa aquí para verla.",
 fn al_aviso_nube(aviso: Aviso) {
     match aviso {
         Aviso::Enlace(Ok(enlace)) => {
-            let copiado = crate::portapapeles::copiar_texto(ventana(), &enlace).is_ok();
+            let copiado = crate::win::portapapeles::copiar_texto(ventana(), &enlace).is_ok();
             let texto = if copiado {
                 format!(
                     "Enlace copiado: pégalo donde quieras (Ctrl+V).
@@ -653,7 +654,7 @@ pub fn ejecutar() -> windows::core::Result<()> {
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             // Tab, Enter y Esc en el cuadro de textos de los pasos.
-            if let Some(cuadro) = crate::pasos::activo()
+            if let Some(cuadro) = crate::win::pasos::activo()
                 && IsDialogMessageW(cuadro, &msg).as_bool()
             {
                 continue;
@@ -671,7 +672,7 @@ mod pruebas {
 
     #[test]
     fn elige_el_tamano_de_icono_adecuado() {
-        let ico = include_bytes!("../recursos/encuadre.ico");
+        let ico = include_bytes!("../../recursos/encuadre.ico");
         let lados: Vec<i32> = [16, 20, 24, 32, 48, 300]
             .iter()
             .map(|d| elegir_icono(ico, *d).unwrap().2)
@@ -685,7 +686,7 @@ mod pruebas {
 
     #[test]
     fn el_icono_incrustado_se_carga() {
-        let ico = include_bytes!("../recursos/encuadre.ico");
+        let ico = include_bytes!("../../recursos/encuadre.ico");
         let (inicio, tamano, lado) = elegir_icono(ico, 32).unwrap();
         let icono = unsafe {
             CreateIconFromResourceEx(

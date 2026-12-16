@@ -41,6 +41,9 @@ foreach ($ruta in @($env:USERPROFILE, $PSScriptRoot)) {
 }
 
 $hash = (Get-FileHash "salida/$nombre" -Algorithm SHA256).Hash.ToLower()
-[IO.File]::WriteAllText("$PSScriptRoot/salida/SHA256SUMS.txt", "$hash  $nombre`n")
+# SHA256SUMS.txt: se reemplaza solo la línea de este archivo (la de Linux, de publicar.sh, se conserva).
+$sumas = "$PSScriptRoot/salida/SHA256SUMS.txt"
+$otras = if (Test-Path $sumas) { @(Get-Content $sumas | Where-Object { $_ -and -not $_.EndsWith("  $nombre") }) } else { @() }
+[IO.File]::WriteAllText($sumas, ((@($otras) + "$hash  $nombre") -join "`n") + "`n")
 Write-Host "Listo: salida\$nombre" -ForegroundColor Green
 Write-Host "SHA-256: $hash"

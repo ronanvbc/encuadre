@@ -75,6 +75,36 @@ impl Imagen {
         }
     }
 
+    /// Copia redimensionada (vecino más cercano), p. ej. si la captura y los monitores no miden igual.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn escalada(&self, ancho: i32, alto: i32) -> Imagen {
+        let mut nueva = Imagen::nueva(ancho, alto, [0, 0, 0, 255]);
+        if self.ancho <= 0 || self.alto <= 0 {
+            return nueva;
+        }
+        for y in 0..alto {
+            let sy = (y as i64 * self.alto as i64 / alto as i64) as i32;
+            for x in 0..ancho {
+                let sx = (x as i64 * self.ancho as i64 / ancho as i64) as i32;
+                nueva.poner_pixel(x, y, self.pixel(sx, sy));
+            }
+        }
+        nueva
+    }
+
+    /// Copia la zona `zona` de otra imagen del mismo tamaño, en la misma posición.
+    pub fn copiar_zona(&mut self, otra: &Imagen, zona: &Rect) {
+        let r = zona
+            .interseccion(&self.limites())
+            .interseccion(&otra.limites());
+        for y in r.y..r.abajo() {
+            let i = self.indice(r.x, y);
+            let j = otra.indice(r.x, y);
+            let n = (r.ancho * 4) as usize;
+            self.datos[i..i + n].copy_from_slice(&otra.datos[j..j + n]);
+        }
+    }
+
     /// Censura: sustituye la zona por bloques del color medio de cada bloque.
     /// Los bloques se alinean con la esquina de la zona; los del borde pueden ser menores.
     /// Es irreversible: en la imagen solo queda el color medio, no los píxeles originales.
@@ -147,6 +177,7 @@ impl Imagen {
 
     /// Mapa de bits independiente del dispositivo (CF_DIB del portapapeles):
     /// BITMAPINFOHEADER + píxeles de 24 bits, filas de abajo arriba alineadas a 4 bytes.
+    #[cfg(windows)]
     pub fn a_dib24(&self) -> Vec<u8> {
         let paso = ((self.ancho * 3 + 3) & !3) as usize;
         let tamano = paso * self.alto as usize;
@@ -269,6 +300,7 @@ mod pruebas {
     }
 
     #[test]
+    #[cfg(windows)]
     fn dib24_tiene_cabecera_relleno_y_filas_invertidas() {
         let mut img = Imagen::nueva(3, 2, BLANCO);
         img.poner_pixel(0, 1, [1, 2, 3, 255]); // fila de abajo

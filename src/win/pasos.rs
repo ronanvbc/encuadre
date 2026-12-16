@@ -23,10 +23,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, w};
 
 use crate::anotaciones::{ROJO, Rotulador, insignia};
-use crate::captura::cabecera_32;
 use crate::geometria::Rect;
 use crate::imagen::Imagen;
-use crate::texto::Ancho;
+use crate::win::captura::cabecera_32;
+use crate::win::texto::Ancho;
 
 const WM_APP: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP;
 /// Texto de un paso: `wparam` = índice, `lparam` = `*const String` (válido durante el envío).

@@ -16,9 +16,9 @@ use windows::Win32::UI::Controls::Dialogs::{
 use windows::core::{PWSTR, w};
 
 use crate::anotaciones::Color;
-use crate::captura::cabecera_32;
 use crate::imagen::Imagen;
-use crate::texto::Ancho;
+use crate::win::captura::cabecera_32;
+use crate::win::texto::Ancho;
 
 /// Colores personalizados del selector (se recuerdan mientras la app está abierta).
 static mut PERSONALIZADOS: [COLORREF; 16] = [COLORREF(0x00FF_FFFF); 16];

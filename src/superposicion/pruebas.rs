@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::anotaciones::{AMARILLO, PALETA};
-use windows::Win32::Graphics::Gdi::{GetDC, ReleaseDC};
 
 const FONDO: [u8; 4] = [250, 245, 245, 255];
 const CTRL: bool = true;
@@ -49,32 +48,9 @@ fn escribir(s: &mut Superposicion, texto: &str) {
     }
 }
 
-/// Pinta en un mapa de bits en memoria y lo devuelve como imagen.
+/// Lo que se vería en pantalla.
 fn pintar_en_memoria(s: &mut Superposicion) -> Imagen {
-    let (ancho, alto) = (s.trabajo.ancho, s.trabajo.alto);
-    unsafe {
-        let pantalla = GetDC(None);
-        let mem = CreateCompatibleDC(Some(pantalla));
-        let mut bits: *mut c_void = std::ptr::null_mut();
-        let mapa = CreateDIBSection(
-            Some(mem),
-            &cabecera_32(ancho, alto),
-            DIB_RGB_COLORS,
-            &mut bits,
-            None,
-            0,
-        )
-        .unwrap();
-        let anterior = SelectObject(mem, mapa.into());
-        s.pintar(mem).unwrap();
-        let datos =
-            std::slice::from_raw_parts(bits as *const u8, (ancho * alto * 4) as usize).to_vec();
-        SelectObject(mem, anterior);
-        let _ = DeleteObject(mapa.into());
-        let _ = DeleteDC(mem);
-        ReleaseDC(None, pantalla);
-        Imagen { ancho, alto, datos }
-    }
+    s.componer().clone()
 }
 
 fn guardar(img: &Imagen, nombre: &str) {
@@ -175,7 +151,7 @@ fn todas_las_acciones_y_sus_atajos() {
         s.tecla(0x44, CTRL, NADA),
         Orden::Terminar(Accion::Compartir)
     );
-    assert_eq!(s.tecla(VK_ESCAPE.0, NADA, NADA), Orden::Cerrar);
+    assert_eq!(s.tecla(teclas::ESCAPE, NADA, NADA), Orden::Cerrar);
     let mut vacia = escena();
     assert_eq!(
         vacia.tecla(0x43, CTRL, NADA),
@@ -355,13 +331,13 @@ fn texto_libre_escribir_editar_y_deshacer() {
     escribir(&mut s, "Hola");
     // Las letras de los atajos no cambian de herramienta mientras se escribe.
     assert_eq!(s.tecla(0x4C, NADA, NADA), Orden::Nada);
-    s.tecla(VK_RETURN.0, NADA, true); // Mayús+Enter: nueva línea
+    s.tecla(teclas::ENTER, NADA, true); // Mayús+Enter: nueva línea
     escribir(&mut s, "mundo!\u{8}");
     s.pegar(" y más\r\n");
     s.rueda(2);
     guardar(&pintar_en_memoria(&mut s), "rs-ui-texto.png");
     assert_eq!(
-        s.tecla(VK_RETURN.0, NADA, NADA),
+        s.tecla(teclas::ENTER, NADA, NADA),
         Orden::Repintar,
         "Enter termina"
     );
@@ -377,7 +353,7 @@ fn texto_libre_escribir_editar_y_deshacer() {
     assert!(s.editando.is_some());
     escribir(&mut s, "!");
     s.raton_abajo((700, 100)); // clic fuera: termina y empieza otro texto vacío
-    s.tecla(VK_ESCAPE.0, NADA, NADA); // vacío: desaparece
+    s.tecla(teclas::ESCAPE, NADA, NADA); // vacío: desaparece
     assert_eq!(s.anotaciones.len(), 1);
     let Anotacion::Texto { texto, .. } = &s.anotaciones[0] else {
         panic!()
@@ -688,4 +664,53 @@ fn sin_google_drive_no_aparece_compartir() {
         "Ctrl+D no hace nada"
     );
     assert_eq!(s.tecla(0x43, CTRL, NADA), Orden::Terminar(Accion::Copiar));
+}
+
+#[test]
+fn cuadro_de_pasos_dentro_de_la_superposicion() {
+    // Así funciona en Linux: el cuadro se dibuja en la superposición y recibe teclado y ratón.
+    let mut s = con_seleccion((50, 40), (850, 460));
+    s.mas_colores = false;
+    herramienta(&mut s, Herramienta::Paso);
+    arrastrar(&mut s, (520, 110), (700, 200));
+    arrastrar(&mut s, (520, 250), (700, 300));
+    let Orden::Pasos { foco } = herramienta(&mut s, Herramienta::Flecha) else {
+        panic!("pide los textos")
+    };
+    s.abrir_cuadro_pasos(foco);
+    assert!(s.cuadro_abierto());
+    escribir(&mut s, "Abrir el menúX\u{8}");
+    assert_eq!(
+        s.textos_pasos(),
+        vec!["Abrir el menú", ""],
+        "se ve en la captura mientras se escribe"
+    );
+    assert_eq!(
+        s.tecla(teclas::ENTER, NADA, NADA),
+        Orden::Repintar,
+        "Enter pasa al siguiente campo"
+    );
+    s.pegar("Pulsar\nGuardar");
+    assert_eq!(s.textos_pasos()[1], "Pulsar Guardar", "una sola línea");
+    // Las letras no cambian de herramienta ni Esc cierra Encuadre: van al cuadro.
+    assert_eq!(s.tecla(0x4C, NADA, NADA), Orden::Nada);
+    guardar(&pintar_en_memoria(&mut s), "rs-linux-cuadro.png");
+    // Clic en la casilla de la leyenda y en Aceptar.
+    let caja = s.rect_cuadro().unwrap();
+    let partes = s.cuadro.as_ref().unwrap().partes(&caja, |v| v);
+    let centro = |p: ParteCuadro| partes.iter().find(|x| x.0 == p).unwrap().1.centro();
+    s.raton_abajo(centro(ParteCuadro::Leyenda));
+    assert!(s.leyenda());
+    assert_eq!(s.raton_abajo(centro(ParteCuadro::Aceptar)), Orden::Repintar);
+    assert!(!s.cuadro_abierto());
+    assert_eq!(s.textos_pasos(), vec!["Abrir el menú", "Pulsar Guardar"]);
+
+    // Esc cancela y deja todo como estaba.
+    s.abrir_cuadro_pasos(0);
+    escribir(&mut s, " más");
+    s.tecla(teclas::TABULADOR, NADA, NADA);
+    assert_eq!(s.tecla(teclas::ESCAPE, NADA, NADA), Orden::Repintar);
+    assert!(!s.cuadro_abierto());
+    assert_eq!(s.textos_pasos(), vec!["Abrir el menú", "Pulsar Guardar"]);
+    vista_coherente(&s);
 }

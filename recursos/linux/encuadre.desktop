@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Encuadre
+GenericName=Capturas de pantalla
+GenericName[en]=Screenshot tool
+Comment=Elige un área, anótala, tapa lo privado y cópiala. Sin telemetría
+Comment[en]=Select an area, annotate it, hide private data and copy it. No telemetry
+Exec=encuadre
+Icon=encuadre
+Terminal=false
+Categories=Utility;Graphics;
+Keywords=captura;pantalla;screenshot;anotar;censurar;
+StartupNotify=false

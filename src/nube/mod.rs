@@ -221,8 +221,8 @@ fn subir_a_drive(c: oauth::Cliente, nombre: &str, datos: &[u8]) -> Result<String
 fn abrir_navegador(url: &str) {
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    let url = crate::texto::Ancho::nuevo(url);
-    let abrir = crate::texto::Ancho::nuevo("open");
+    let url = crate::win::texto::Ancho::nuevo(url);
+    let abrir = crate::win::texto::Ancho::nuevo("open");
     unsafe {
         ShellExecuteW(
             None,

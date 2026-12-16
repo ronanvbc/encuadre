@@ -1,7 +1,8 @@
 # Uso de Encuadre
 
-1. Ejecuta `encuadre.exe`: aparece un icono en la bandeja y un aviso de bienvenida.
-2. Pulsa **Impr Pant** (o haz clic en el icono). La pantalla se congela y se oscurece.
+1. **Windows:** ejecuta `encuadre.exe`; aparece un icono en la bandeja y un aviso de bienvenida.
+   **Linux:** instálalo con `instalar.sh` (ver el [README](../README.md#linux)).
+2. Pulsa **Impr Pant** (en Windows también puedes hacer clic en el icono). La pantalla se congela y se oscurece.
 3. **Arrastra** para elegir el área. Luego puedes **moverla** (arrastrando desde dentro, sin herramienta) o
    **cambiarle el tamaño** desde los bordes y las esquinas. **Ctrl+A** elige la pantalla entera.
 
@@ -22,7 +23,7 @@ la suelta.
 | Texto | T | Clic donde quieras escribir. Mayús+Enter añade una línea, Enter o un clic fuera terminan y Ctrl+V pega. Con la herramienta activa, un clic sobre un texto lo edita |
 | Numerada | N | Flechas numeradas con texto (ver abajo) |
 | Censurar | P | Pixela lo que arrastras. Es irreversible en la imagen final |
-| Color | C | Paleta con 10 colores, 3 grosores (o tamaños de texto) y **Más colores…**, que abre el selector de Windows |
+| Color | C | Paleta con 10 colores, 3 grosores (o tamaños de texto) y **Más colores…**, que abre el selector de Windows (aún no en Linux) |
 | Deshacer / Rehacer | Ctrl+Z / Ctrl+Y (o Ctrl+Mayús+Z) | Todo se puede deshacer y rehacer |
 
 La **rueda del ratón** cambia el grosor (o el tamaño del texto) y lo indica arriba.
@@ -34,9 +35,9 @@ Están en la barra horizontal, debajo de la selección.
 | Botón | Atajo | Qué hace |
 |---|---|---|
 | Compartir enlace | Ctrl+D | Sube la captura a tu Google Drive y **copia un enlace** que puede abrir cualquiera que lo tenga. Solo aparece si el ejecutable incluye Google Drive (desde la 0.1.1) |
-| Imprimir | Ctrl+P | Abre el diálogo de impresión. La imagen se ajusta a la página y nunca se imprime más grande que en pantalla |
+| Imprimir | Ctrl+P | Solo en Windows, de momento. Abre el diálogo de impresión. La imagen se ajusta a la página y nunca se imprime más grande que en pantalla |
 | Copiar | Ctrl+C, Enter o doble clic | Al portapapeles |
-| Guardar | Ctrl+S | En `Imágenes\Encuadre`, con la fecha en el nombre. Al pulsar el aviso se abre la carpeta |
+| Guardar | Ctrl+S | En `Imágenes/Encuadre`, con la fecha en el nombre. En Windows, al pulsar el aviso se abre la carpeta |
 | Guardar como… | Ctrl+Mayús+S | Eliges la carpeta y el nombre |
 | Cerrar | Esc | Cancela. El clic derecho suelta primero la herramienta, luego la selección y al final cierra |
 
@@ -45,7 +46,7 @@ Están en la barra horizontal, debajo de la selección.
 1. Con **Numerada** activa, cada arrastre crea un número con flecha: 1, 2, 3… El número va donde empiezas a
    arrastrar y la punta donde sueltas. Un clic sin arrastrar deja solo el número.
 2. Al cambiar de herramienta, o al pulsar Copiar o Guardar, se abre el cuadro **Textos de los pasos**, con una
-   fila por número.
+   fila por número (en Linux aparece sobre la captura; **Tab** cambia de campo).
    - Lo que escribes **aparece en la captura al momento**, en una etiqueta junto a cada número.
    - **Enter** pasa al campo siguiente y, en el último, acepta. **Esc** o **Cancelar** deja los textos como
      estaban.

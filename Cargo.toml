@@ -1,17 +1,31 @@
 [package]
 name = "encuadre"
 version = "0.1.0"
-description = "Capturas de pantalla para Windows: anotar, censurar y compartir. Libre y sin telemetría"
+description = "Capturas de pantalla para Windows y Linux: anotar, censurar y compartir. Libre y sin telemetría"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/ronanvbc/encuadre"
 readme = "README.md"
-keywords = ["captura", "screenshot", "windows", "anotaciones", "privacidad"]
+keywords = ["captura", "screenshot", "windows", "linux", "privacidad"]
 authors = ["Ronald Rodriguez O."]
 edition = "2024"
 
 [dependencies]
 png = "=0.18.1"
+
+[target.'cfg(windows)'.dependencies]
 windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_UI_Controls_Dialogs", "Win32_System_SystemInformation", "Win32_Security", "Win32_System_Com", "Win32_Networking_WinHttp", "Win32_Security_Cryptography", "Win32_Storage_Xps"] }
+
+# Linux: ventanas (Wayland y X11), dibujo por software, portal de escritorio (D-Bus),
+# portapapeles y textos con la fuente del sistema. Solo se usan al compilar para Linux.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+softbuffer = "=0.4.8"
+zbus = { version = "=5.19.0", default-features = false, features = ["blocking-api", "async-io"] }
+arboard = { version = "=3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
+ttf-parser = "=0.25.1"
+ab_glyph_rasterizer = "=0.1.10"
+libc = "=0.2.191"
+x11rb = "=0.13.2"
 
 # Ejecutable pequeño y rápido para distribuir.
 [profile.release]
