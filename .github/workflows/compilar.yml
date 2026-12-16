@@ -1,0 +1,103 @@
+# Compila y prueba Encuadre en Windows y en Linux, a la vista de todos.
+# En cada etiqueta v* deja los paquetes listos para publicar y, cuando SignPath esté configurado,
+# envía el .exe a firmar (con aprobación manual en SignPath).
+#
+# Para activar la firma (ver docs/DESARROLLO.md):
+#   - variable del repositorio SIGNPATH_ORGANIZATION_ID
+#   - secreto del repositorio  SIGNPATH_API_TOKEN
+
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST: 1.100.1
+  LLVM_MINGW: 20261202
+  LLVM_MINGW_SHA256: 89853ceeae5863c9e69b13576d0da910b586aff5b250a3a4c2951cd71b497158
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    outputs:
+      artifact-id: ${{ steps.subir.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rust (gnullvm) y LLVM-MinGW
+        run: |
+          rustup toolchain install "$env:RUST-x86_64-pc-windows-gnullvm" --profile minimal -c clippy,rustfmt
+          rustup default "$env:RUST-x86_64-pc-windows-gnullvm"
+          $zip = "$env:RUNNER_TEMP\llvm-mingw.zip"
+          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW/llvm-mingw-$env:LLVM_MINGW-ucrt-x86_64.zip" -OutFile $zip
+          $huella = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($huella -ne $env:LLVM_MINGW_SHA256) { throw "Huella de LLVM-MinGW inesperada: $huella" }
+          7z x $zip "-o$env:RUNNER_TEMP" | Out-Null
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\llvm-mingw-$env:LLVM_MINGW-ucrt-x86_64\bin"
+
+      - name: Pruebas y ejecutable (publicar.ps1)
+        run: ./publicar.ps1
+
+      - id: subir
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: encuadre-windows
+          path: salida/*.exe
+          if-no-files-found: error
+
+  linux:
+    # Ubuntu 22.04: el ejecutable funciona en distribuciones con glibc 2.35 o posterior.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rust y fuentes para las pruebas
+        run: |
+          rustup toolchain install "$RUST" --profile minimal -c clippy,rustfmt
+          rustup default "$RUST"
+          sudo apt-get update -q
+          sudo apt-get install -y -q fontconfig fonts-dejavu-core
+
+      - name: Pruebas y paquete (publicar.sh)
+        run: sh ./publicar.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: encuadre-linux
+          path: salida/*.tar.gz
+          if-no-files-found: error
+
+  firmar-windows:
+    # Solo en versiones publicadas y cuando SignPath está configurado.
+    if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Firmar con SignPath (espera la aprobación manual)
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: encuadre
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ needs.windows.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 86400
+          output-artifact-directory: firmado
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: encuadre-windows-firmado
+          path: firmado/*.exe
+          if-no-files-found: error

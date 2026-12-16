@@ -55,7 +55,26 @@ Los dos pasan antes las pruebas, clippy y el formato, quitan del ejecutable las 
 `salida/SHA256SUMS.txt` sin borrar la del otro. Después: `git tag v<versión>`, `git push --tags` y crear la
 versión en GitHub Releases subiendo los archivos de `salida/`.
 
-El paquete de Linux se compila en Ubuntu 24.04, pero solo exige glibc 2.35 (las referencias a 2.39 son débiles).
+GitHub Actions (`.github/workflows/compilar.yml`) hace lo mismo en cada cambio: Windows con el mismo toolchain
+(gnullvm + LLVM-MinGW, con versión y huella fijas) y Linux en Ubuntu 22.04. Los paquetes quedan como artefactos de
+cada ejecución.
+
+### Firma del ejecutable de Windows
+
+Sin firma, Windows SmartScreen muestra «Editor desconocido» y avisa al ejecutarlo. Encuadre pide la firma gratuita
+de la [SignPath Foundation](https://signpath.org) para proyectos de código abierto, que firma solo lo compilado en
+GitHub Actions y exige aprobar a mano cada versión. Cuando SignPath acepte el proyecto:
+
+1. En SignPath, crea el proyecto `encuadre` con la política de firma `release-signing` y GitHub Actions como
+   sistema de compilación de confianza.
+2. En GitHub → Settings → Secrets and variables → Actions: la variable `SIGNPATH_ORGANIZATION_ID` y el secreto
+   `SIGNPATH_API_TOKEN`.
+3. Al subir una etiqueta `v*`, el trabajo `firmar-windows` envía el `.exe` a SignPath, espera la aprobación y deja
+   el ejecutable firmado en el artefacto `encuadre-windows-firmado`, que es el que se publica.
+
+Aun firmado, SmartScreen puede avisar en las primeras versiones hasta que el editor gana reputación.
+
+En local, el paquete de Linux puede compilarse en una distribución más nueva (p. ej. Ubuntu 24.04): solo exige glibc 2.35 (las referencias a 2.39 son débiles).
 Compruébalo con `objdump -p target/release/encuadre | grep GLIBC` si cambias de sistema de compilación.
 
 Variables de entorno útiles:
