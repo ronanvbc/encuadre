@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encuadre: capturas de pantalla libres y sin telemetría</title>
+<meta name="description" content="Encuadre: capturas de pantalla para Windows y Linux. Anota, numera pasos, censura datos y comparte. Libre (GPL) y sin telemetría.">
+<link rel="icon" href="encuadre.png">
+<style>
+  :root { color-scheme: light dark; --acento: #d6336c; }
+  body { font: 17px/1.6 "Segoe UI", system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 32px 20px 60px; }
+  header { display: flex; align-items: center; gap: 16px; }
+  header img { width: 64px; height: 64px; }
+  h1 { margin: 0; font-size: 2em; }
+  h2 { margin-top: 1.8em; }
+  .boton { display: inline-block; background: var(--acento); color: #fff; padding: 10px 18px; border-radius: 8px; text-decoration: none; font-weight: 600; margin: 4px 8px 4px 0; }
+  .secundario { background: transparent; color: var(--acento); border: 2px solid var(--acento); }
+  img.captura { max-width: 100%; border-radius: 8px; box-shadow: 0 2px 12px #0003; }
+  footer { margin-top: 3em; font-size: .9em; opacity: .8; }
+</style>
+</head>
+<body>
+<header>
+  <img src="encuadre.png" alt="">
+  <div>
+    <h1>Encuadre</h1>
+    <div>Capturas de pantalla para Windows y Linux. Libre y sin telemetría.</div>
+  </div>
+</header>
+
+<p>Pulsa <b>Impr Pant</b>, elige el área y, sin abrir otro programa, <b>anota</b> (flechas, recuadros, texto,
+resaltador), <b>numera pasos</b>, <b>censura</b> datos privados y <b>copia, guarda o comparte</b> la captura.</p>
+
+<p>
+  <a class="boton" href="https://github.com/ronanvbc/encuadre/releases/latest">Descargar</a>
+  <a class="boton secundario" href="https://github.com/ronanvbc/encuadre">Código fuente</a>
+</p>
+
+<img class="captura" src="resultado.png" alt="Captura anotada con Encuadre: pasos numerados, una flecha y un dato censurado">
+
+<h2>Google Drive (opcional)</h2>
+<p>En Windows puedes iniciar sesión con tu cuenta de Google (Opciones → «Iniciar sesión con Google…»). Entonces
+cada captura que copias o guardas se guarda también en la carpeta «Encuadre» de tu Google Drive, y
+«Compartir enlace» (Ctrl+D) sube la captura y copia un enlace para enviarla.</p>
+<p>Encuadre solo pide el permiso <code>drive.file</code>: <b>únicamente puede ver los archivos que él mismo crea</b>,
+no el resto de tu Drive. No hay servidores de Encuadre: tu equipo habla directamente con Google.
+Detalles en la <a href="privacidad.html">política de privacidad</a>.</p>
+
+<h2>Libre y sin telemetría</h2>
+<p>Encuadre es software libre (licencia GPL-3.0-or-later). No envía estadísticas, no muestra publicidad y no se
+conecta a internet salvo cuando tú usas Google Drive.</p>
+
+<footer>
+  <a href="privacidad.html">Política de privacidad</a> ·
+  <a href="https://github.com/ronanvbc/encuadre/issues">Contacto y ayuda</a> ·
+  © 2026 Ronald Rodriguez O. ·
+  <span lang="en">Encuadre is a free, open-source screenshot tool for Windows and Linux.
+  <a href="privacidad.html#en">Privacy policy (English)</a>.</span>
+</footer>
+</body>
+</html>
