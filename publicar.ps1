@@ -34,7 +34,8 @@ try {
 }
 
 # Comprobación: ninguna ruta del equipo dentro del ejecutable.
-$exe = "target/publicar/release/encuadre.exe"
+# Rutas completas: los métodos de .NET no siguen a Set-Location.
+$exe = Join-Path $PSScriptRoot 'target\publicar\release\encuadre.exe'
 $texto = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe))
 foreach ($ruta in @($env:USERPROFILE, $PSScriptRoot)) {
     if ($texto.Contains($ruta)) { throw "El ejecutable contiene la ruta $ruta" }
@@ -51,7 +52,7 @@ $iscc = @($env:ISCC,
     (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe')) |
     Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $iscc) { throw 'Falta Inno Setup 6: winget install --id JRSoftware.InnoSetup --scope user' }
-& $iscc /Q "/DVersion=$version" "/DOrigen=$PSScriptRoot\target\publicar\release" instalador\encuadre.iss
+& $iscc /Q "/DVersion=$version" "/DOrigen=$PSScriptRoot\target\publicar\release" "$PSScriptRoot\instalador\encuadre.iss"
 if ($LASTEXITCODE) { throw 'instalador' }
 
 # SHA256SUMS.txt: se reemplazan solo las líneas de estos archivos (la de Linux, de publicar.sh, se conserva).
