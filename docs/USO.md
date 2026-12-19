@@ -35,7 +35,7 @@ Están en la barra horizontal, debajo de la selección.
 
 | Botón | Atajo | Qué hace |
 |---|---|---|
-| Compartir enlace | Ctrl+D | Sube la captura a tu Google Drive y **copia un enlace** que puede abrir cualquiera que lo tenga. Solo aparece si el ejecutable incluye Google Drive (desde la 0.1.3) |
+| Compartir enlace | Ctrl+D | Sube la captura a tu Google Drive y **copia un enlace** que puede abrir cualquiera que lo tenga. Solo en Windows |
 | Imprimir | Ctrl+P | Solo en Windows, de momento. Abre el diálogo de impresión. La imagen se ajusta a la página y nunca se imprime más grande que en pantalla |
 | Copiar | Ctrl+C, Enter o doble clic | Al portapapeles |
 | Guardar | Ctrl+S | En `Imágenes/Encuadre`, con la fecha en el nombre. En Windows, al pulsar el aviso se abre la carpeta |
@@ -60,7 +60,20 @@ Están en la barra horizontal, debajo de la selección.
 
 Las etiquetas cambian de lado solas para no salirse de la selección.
 
-## Atajo de captura
+## Opciones (Windows)
 
-Si otra aplicación ya usa Impr Pant, Encuadre prueba Ctrl+Impr Pant y luego Ctrl+Mayús+2. El aviso de
-bienvenida dice cuál quedó.
+Clic derecho en el icono de la bandeja → **Opciones…**:
+
+- **Cuenta de Google:** inicia o cierra sesión. Con la sesión iniciada, cada captura que copias o guardas queda
+  también en tu Google Drive.
+- **Teclas:** haz clic en un recuadro y pulsa las teclas que quieras. Retroceso lo deja sin tecla.
+  - **Capturar un área** (Impr Pant): abre la captura con selección.
+  - **Guardar la pantalla entera** (Mayús+Impr Pant): guarda toda la pantalla en la carpeta, sin preguntar.
+- **Dónde se guardan las capturas:** por defecto, Imágenes\Encuadre.
+- **Iniciar Encuadre al encender el equipo.**
+
+Si otra aplicación ya usa la tecla elegida, Encuadre avisa y te ofrece cambiarla. Con Impr Pant (la de fábrica)
+prueba antes Ctrl+Impr Pant y Ctrl+Mayús+2. Al actualizar desde la antigua versión 0.2.0 se conservan tus teclas
+y tu carpeta.
+
+En Linux el atajo lo pone el escritorio (lo crea `instalar.sh`), así que no hay ventana de opciones.

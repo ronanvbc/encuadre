@@ -8,8 +8,7 @@ use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    HOT_KEY_MODIFIERS, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, UnregisterHotKey,
-    VK_SNAPSHOT,
+    HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
 };
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_INFO, NIIF_WARNING, NIM_ADD,
@@ -32,6 +31,7 @@ use crate::nube::{self, Aviso, ErrorNube};
 use crate::rutas;
 use crate::superposicion::{Accion, Resultado};
 use crate::win::captura;
+use crate::win::opciones::{self, ATAJO_CAPTURA, Atajo, MOD_CONTROL, MOD_MAYUS, Opciones};
 use crate::win::texto::{Ancho, copiar_en};
 use crate::win::ventana::{self, WM_RESULTADO, WM_SUPERPOSICION_CERRADA};
 
@@ -46,22 +46,31 @@ const ID_CAPTURAR: usize = 1;
 const ID_CARPETA: usize = 2;
 const ID_INICIAR_SESION: usize = 3;
 const ID_CERRAR_SESION: usize = 4;
+const ID_OPCIONES: usize = 5;
 const ID_SALIR: usize = 9;
 
 const TEMPORIZADOR_NUBE: usize = 1;
 const TEMPORIZADOR_INICIO: usize = 2;
 const TEMPORIZADOR_CAPTURA: usize = 3;
 const ID_ATAJO: i32 = 1;
+const ID_ATAJO_PANTALLA: i32 = 2;
 
 /// Ventana de mensajes de la aplicación (accesible desde otros hilos).
 static VENTANA: AtomicIsize = AtomicIsize::new(0);
 
+/// Qué hacer al pulsar el último aviso.
+enum AlPulsar {
+    Abrir(PathBuf),
+    Opciones,
+}
+
 struct Estado {
     icono: HICON,
     superposicion: Option<HWND>,
-    atajo: Option<&'static str>,
-    /// Qué abrir al pulsar el último aviso.
-    al_pulsar_aviso: Option<PathBuf>,
+    opciones: Opciones,
+    /// Tecla de captura registrada de verdad (puede ser una alternativa si la elegida está ocupada).
+    atajo: Option<Atajo>,
+    al_pulsar_aviso: Option<AlPulsar>,
     msg_barra_creada: u32,
     /// Para no repetir el aviso de «sin conexión» en cada reintento.
     aviso_red_mostrado: bool,
@@ -139,17 +148,20 @@ fn datos_icono(hwnd: HWND) -> NOTIFYICONDATAW {
     }
 }
 
+fn consejo() -> String {
+    match con(|e| e.atajo) {
+        Some(a) => format!("Encuadre — {} para capturar", a.nombre()),
+        None => "Encuadre — clic para capturar".into(),
+    }
+}
+
 fn agregar_icono() {
-    let (icono, atajo) = con(|e| (e.icono, e.atajo));
+    let icono = con(|e| e.icono);
     let mut d = datos_icono(ventana());
     d.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     d.uCallbackMessage = WM_BANDEJA;
     d.hIcon = icono;
-    let consejo = match atajo {
-        Some(a) => format!("Encuadre — {a} para capturar"),
-        None => "Encuadre — clic para capturar".into(),
-    };
-    copiar_en(&mut d.szTip, &consejo);
+    copiar_en(&mut d.szTip, &consejo());
     unsafe {
         let _ = Shell_NotifyIconW(NIM_ADD, &d);
         d.Anonymous.uVersion = NOTIFYICON_VERSION_4;
@@ -157,8 +169,21 @@ fn agregar_icono() {
     }
 }
 
+fn actualizar_consejo() {
+    let mut d = datos_icono(ventana());
+    d.uFlags = NIF_TIP | NIF_SHOWTIP;
+    copiar_en(&mut d.szTip, &consejo());
+    unsafe {
+        let _ = Shell_NotifyIconW(NIM_MODIFY, &d);
+    }
+}
+
 /// Globo de notificación. `al_pulsar`: archivo o carpeta que se abre si el usuario lo pulsa.
 fn notificar(titulo: &str, texto: &str, advertencia: bool, al_pulsar: Option<PathBuf>) {
+    notificar_con(titulo, texto, advertencia, al_pulsar.map(AlPulsar::Abrir));
+}
+
+fn notificar_con(titulo: &str, texto: &str, advertencia: bool, al_pulsar: Option<AlPulsar>) {
     con(|e| e.al_pulsar_aviso = al_pulsar);
     let mut d = datos_icono(ventana());
     d.uFlags = NIF_INFO;
@@ -193,28 +218,164 @@ fn abrir(ruta: &std::path::Path) {
     }
 }
 
-fn registrar_atajo(hwnd: HWND) -> Option<&'static str> {
-    let opciones: [(HOT_KEY_MODIFIERS, u32, &'static str); 3] = [
-        (MOD_NOREPEAT, VK_SNAPSHOT.0 as u32, "Impr Pant"),
-        (
-            MOD_CONTROL | MOD_NOREPEAT,
-            VK_SNAPSHOT.0 as u32,
-            "Ctrl + Impr Pant",
-        ),
-        (
-            MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT,
-            0x32,
-            "Ctrl + Mayús + 2",
-        ),
-    ];
-    for (modificadores, tecla, nombre) in opciones {
-        if unsafe { RegisterHotKey(Some(hwnd), ID_ATAJO, modificadores, tecla) }.is_ok() {
-            rutas::info(&format!("Atajo registrado: {nombre}"));
-            return Some(nombre);
-        }
-        rutas::info(&format!("Atajo ocupado por otra aplicación: {nombre}"));
+fn registrar(hwnd: HWND, id: i32, atajo: Atajo) -> bool {
+    let ok = unsafe {
+        RegisterHotKey(
+            Some(hwnd),
+            id,
+            HOT_KEY_MODIFIERS(atajo.modificadores) | MOD_NOREPEAT,
+            atajo.tecla,
+        )
     }
-    None
+    .is_ok();
+    if ok {
+        rutas::info(&format!("Atajo registrado: {}", atajo.nombre()));
+    } else {
+        rutas::info(&format!(
+            "Atajo ocupado por otra aplicación: {}",
+            atajo.nombre()
+        ));
+    }
+    ok
+}
+
+/// Registra las teclas elegidas. Devuelve la de captura que quedó activa y las que estaban
+/// ocupadas por otra aplicación. Con `alternativas`, si Impr Pant (la de fábrica) está ocupada se
+/// prueba con Ctrl + Impr Pant y Ctrl + Mayús + 2.
+fn registrar_atajos(hwnd: HWND, o: &Opciones, alternativas: bool) -> (Option<Atajo>, Vec<Atajo>) {
+    unsafe {
+        let _ = UnregisterHotKey(Some(hwnd), ID_ATAJO);
+        let _ = UnregisterHotKey(Some(hwnd), ID_ATAJO_PANTALLA);
+    }
+    let mut ocupadas = Vec::new();
+    let mut captura = None;
+    if let Some(a) = o.atajo_captura {
+        let mut candidatas = vec![a];
+        if alternativas && a == ATAJO_CAPTURA {
+            candidatas.push(Atajo::nuevo(MOD_CONTROL, a.tecla));
+            candidatas.push(Atajo::nuevo(MOD_CONTROL | MOD_MAYUS, 0x32));
+        }
+        captura = candidatas
+            .into_iter()
+            .find(|c| registrar(hwnd, ID_ATAJO, *c));
+        if captura != Some(a) {
+            ocupadas.push(a);
+        }
+    }
+    if let Some(a) = o.atajo_pantalla
+        && !registrar(hwnd, ID_ATAJO_PANTALLA, a)
+    {
+        ocupadas.push(a);
+    }
+    (captura, ocupadas)
+}
+
+/// Aplica las opciones elegidas en la ventana de Opciones.
+fn aplicar_opciones(nuevas: &Opciones, inicio: bool) -> Result<(), String> {
+    let hwnd = ventana();
+    let (captura, ocupadas) = registrar_atajos(hwnd, nuevas, false);
+    if let Some(a) = ocupadas.first() {
+        // Se dejan las de antes.
+        let anteriores = con(|e| e.opciones.clone());
+        let (captura, _) = registrar_atajos(hwnd, &anteriores, true);
+        con(|e| e.atajo = captura);
+        return Err(format!(
+            "Otra aplicación ya usa «{}». Elige otras teclas.",
+            a.nombre()
+        ));
+    }
+    if let Err(e) = opciones::iniciar_con_windows(inicio) {
+        rutas::error(&format!("No se pudo cambiar el arranque con Windows: {e}"));
+        return Err("No se pudo cambiar el inicio al encender el equipo.".into());
+    }
+    if let Err(e) = opciones::guardar(nuevas) {
+        rutas::error(&format!("No se pudieron guardar las opciones: {e}"));
+        return Err(format!("No se pudieron guardar las opciones: {e}"));
+    }
+    con(|e| {
+        e.opciones = nuevas.clone();
+        e.atajo = captura;
+    });
+    actualizar_consejo();
+    rutas::info("Opciones guardadas");
+    Ok(())
+}
+
+fn abrir_opciones() {
+    let o = con(|e| e.opciones.clone());
+    let acciones = crate::win::ventana_opciones::Acciones {
+        aplicar: aplicar_opciones,
+        iniciar_sesion,
+        cerrar_sesion,
+    };
+    if let Err(e) = crate::win::ventana_opciones::abrir(&o, rutas::capturas(), acciones, false) {
+        rutas::error(&format!("No se pudo abrir la ventana de opciones: {e}"));
+    }
+}
+
+fn carpeta_capturas() -> PathBuf {
+    con(|e| e.opciones.carpeta_capturas())
+}
+
+/// Guarda la pantalla entera directamente (sin abrir la selección).
+fn guardar_pantalla() {
+    if con(|e| e.superposicion.is_some()) {
+        return;
+    }
+    let origen = captura::pantalla_virtual();
+    let imagen = match captura::capturar(&origen) {
+        Ok(i) => i,
+        Err(e) => {
+            rutas::error(&format!("No se pudo capturar la pantalla: {e}"));
+            notificar("Encuadre", "No se pudo capturar la pantalla.", true, None);
+            return;
+        }
+    };
+    match imagen.a_png() {
+        Ok(png) => {
+            let nombre = rutas::nombre_captura(rutas::ahora());
+            if guardar_en_carpeta(&png, &nombre, "Pantalla guardada") {
+                nube::guardar_en_drive(&png, &nombre, avisar);
+            }
+        }
+        Err(e) => rutas::error(&format!("No se pudo codificar el PNG: {e}")),
+    }
+}
+
+/// Guarda el PNG en la carpeta de capturas y avisa. Devuelve si se guardó.
+fn guardar_en_carpeta(png: &[u8], nombre: &str, titulo: &str) -> bool {
+    let carpeta = carpeta_capturas();
+    let ruta = rutas::ruta_libre(&carpeta, nombre);
+    match std::fs::create_dir_all(&carpeta).and_then(|_| std::fs::write(&ruta, png)) {
+        Ok(()) => {
+            rutas::info(&format!("Captura guardada: {}", ruta.display()));
+            let extra = if nube::conectada().is_some() {
+                "\nTambién se guardará en tu Google Drive."
+            } else {
+                ""
+            };
+            notificar(
+                titulo,
+                &format!(
+                    "{}{extra}\nPulsa aquí para verla.",
+                    ruta.file_name().unwrap_or_default().to_string_lossy()
+                ),
+                false,
+                Some(ruta),
+            );
+            true
+        }
+        Err(e) => {
+            rutas::error(&format!("No se pudo guardar {}: {e}", ruta.display()));
+            notificar(
+                "Encuadre",
+                &format!("No se pudo guardar la captura: {e}"),
+                true,
+                None,
+            );
+            false
+        }
+    }
 }
 
 fn capturar() {
@@ -259,39 +420,10 @@ fn al_terminar(resultado: Resultado) {
             }
         }
         Accion::Guardar => {
-            let carpeta = rutas::capturas();
-            let ruta = rutas::ruta_libre(&carpeta, &nombre);
-            match std::fs::create_dir_all(&carpeta).and_then(|_| std::fs::write(&ruta, &png)) {
-                Ok(()) => {
-                    rutas::info(&format!("Captura guardada: {}", ruta.display()));
-                    let extra = if nube::conectada().is_some() {
-                        "\nTambién se guardará en tu Google Drive."
-                    } else {
-                        ""
-                    };
-                    notificar(
-                        "Captura guardada",
-                        &format!(
-                            "{}{extra}\nPulsa aquí para verla.",
-                            ruta.file_name().unwrap_or_default().to_string_lossy()
-                        ),
-                        false,
-                        Some(ruta),
-                    );
-                }
-                Err(e) => {
-                    rutas::error(&format!("No se pudo guardar {}: {e}", ruta.display()));
-                    notificar(
-                        "Encuadre",
-                        &format!("No se pudo guardar la captura: {e}"),
-                        true,
-                        None,
-                    );
-                }
-            }
+            guardar_en_carpeta(&png, &nombre, "Captura guardada");
         }
         Accion::GuardarComo => {
-            match crate::win::dialogos::guardar_como(&rutas::capturas(), &nombre) {
+            match crate::win::dialogos::guardar_como(&carpeta_capturas(), &nombre) {
                 Some(ruta) => match std::fs::write(&ruta, &png) {
                     Ok(()) => {
                         rutas::info(&format!("Captura guardada: {}", ruta.display()));
@@ -358,7 +490,7 @@ fn al_aviso_nube(aviso: Aviso) {
             None,
         ),
         Aviso::Enlace(Err(e)) => notificar("No se pudo compartir", &e.to_string(), true, None),
-        Aviso::Sesion(Ok(correo)) => notificar(
+        Aviso::Sesion(Ok(correo)) => notificar_y_actualizar(
             "Google Drive conectado",
             &format!(
                 "{correo}\nCada captura que copies o guardes se guardará también en tu Drive, carpeta «Encuadre»."
@@ -366,9 +498,11 @@ fn al_aviso_nube(aviso: Aviso) {
             false,
             None,
         ),
-        Aviso::Sesion(Err(ErrorNube::Cancelado)) => {}
+        Aviso::Sesion(Err(ErrorNube::Cancelado)) => {
+            crate::win::ventana_opciones::actualizar_cuenta()
+        }
         Aviso::Sesion(Err(e)) => {
-            notificar("No se pudo conectar con Google", &e.to_string(), true, None)
+            notificar_y_actualizar("No se pudo conectar con Google", &e.to_string(), true, None)
         }
         Aviso::Subidas {
             error: None,
@@ -417,16 +551,27 @@ fn al_aviso_nube(aviso: Aviso) {
     }
 }
 
+fn notificar_y_actualizar(
+    titulo: &str,
+    texto: &str,
+    advertencia: bool,
+    al_pulsar: Option<PathBuf>,
+) {
+    notificar(titulo, texto, advertencia, al_pulsar);
+    crate::win::ventana_opciones::actualizar_cuenta();
+}
+
 fn mostrar_menu(hwnd: HWND) {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return };
         let atajo = con(|e| e.atajo);
         let capturar = Ancho::nuevo(&match atajo {
-            Some(a) => format!("Capturar\t{a}"),
+            Some(a) => format!("Capturar\t{}", a.nombre()),
             None => "Capturar".into(),
         });
         let _ = AppendMenuW(menu, MF_STRING, ID_CAPTURAR, capturar.pcwstr());
         let _ = AppendMenuW(menu, MF_STRING, ID_CARPETA, w!("Abrir carpeta de capturas"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_OPCIONES, w!("Opciones…"));
         if nube::disponible() {
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         }
@@ -485,26 +630,29 @@ fn mostrar_menu(hwnd: HWND) {
                 SetTimer(Some(hwnd), TEMPORIZADOR_CAPTURA, 200, None);
             }
             ID_CARPETA => {
-                let carpeta = rutas::capturas();
+                let carpeta = carpeta_capturas();
                 let _ = std::fs::create_dir_all(&carpeta);
                 abrir(&carpeta);
             }
+            ID_OPCIONES => abrir_opciones(),
             ID_INICIAR_SESION => iniciar_sesion(),
-            ID_CERRAR_SESION => {
-                nube::cerrar_sesion();
-                notificar(
-                    "Sesión de Google cerrada",
-                    "Las capturas ya no se guardarán en Google Drive.",
-                    false,
-                    None,
-                );
-            }
+            ID_CERRAR_SESION => cerrar_sesion(),
             ID_SALIR => {
                 let _ = DestroyWindow(hwnd);
             }
             _ => {}
         }
     }
+}
+
+fn cerrar_sesion() {
+    nube::cerrar_sesion();
+    notificar_y_actualizar(
+        "Sesión de Google cerrada",
+        "Las capturas ya no se guardarán en Google Drive.",
+        false,
+        None,
+    );
 }
 
 fn iniciar_sesion() {
@@ -538,6 +686,13 @@ unsafe extern "system" fn procedimiento(
 ) -> LRESULT {
     unsafe {
         match msg {
+            // Con la ventana de Opciones abierta, las teclas sirven para elegirlas, no capturan.
+            WM_HOTKEY
+                if crate::win::ventana_opciones::tecla_global(
+                    (lparam.0 & 0xFFFF) as u32,
+                    ((lparam.0 >> 16) & 0xFFFF) as u32,
+                ) => {}
+            WM_HOTKEY if wparam.0 as i32 == ID_ATAJO_PANTALLA => guardar_pantalla(),
             WM_HOTKEY | WM_CAPTURAR => capturar(),
             // El instalador pide cerrar (actualización o desinstalación).
             WM_SALIR => {
@@ -547,11 +702,11 @@ unsafe extern "system" fn procedimiento(
             WM_BANDEJA => match (lparam.0 & 0xFFFF) as u32 {
                 NIN_SELECT | NIN_KEYSELECT => capturar(),
                 WM_CONTEXTMENU => mostrar_menu(hwnd),
-                NIN_BALLOONUSERCLICK => {
-                    if let Some(ruta) = con(|e| e.al_pulsar_aviso.take()) {
-                        abrir(&ruta);
-                    }
-                }
+                NIN_BALLOONUSERCLICK => match con(|e| e.al_pulsar_aviso.take()) {
+                    Some(AlPulsar::Abrir(ruta)) => abrir(&ruta),
+                    Some(AlPulsar::Opciones) => abrir_opciones(),
+                    None => {}
+                },
                 _ => {}
             },
             WM_RESULTADO => al_terminar(*Box::from_raw(lparam.0 as *mut Resultado)),
@@ -571,6 +726,7 @@ unsafe extern "system" fn procedimiento(
             },
             WM_DESTROY => {
                 let _ = UnregisterHotKey(Some(hwnd), ID_ATAJO);
+                let _ = UnregisterHotKey(Some(hwnd), ID_ATAJO_PANTALLA);
                 let _ = Shell_NotifyIconW(NIM_DELETE, &datos_icono(hwnd));
                 rutas::info("Encuadre cerrado");
                 PostQuitMessage(0);
@@ -617,11 +773,13 @@ pub fn ejecutar(al_iniciar_windows: bool) -> windows::core::Result<()> {
         )?;
         VENTANA.store(hwnd.0 as isize, Ordering::SeqCst);
 
-        let atajo = registrar_atajo(hwnd);
+        let opciones = opciones::cargar();
+        let (atajo, ocupadas) = registrar_atajos(hwnd, &opciones, true);
         ESTADO.with(|e| {
             *e.borrow_mut() = Some(Estado {
                 icono: cargar_icono(),
                 superposicion: None,
+                opciones,
                 atajo,
                 al_pulsar_aviso: None,
                 msg_barra_creada: RegisterWindowMessageW(w!("TaskbarCreated")),
@@ -631,7 +789,12 @@ pub fn ejecutar(al_iniciar_windows: bool) -> windows::core::Result<()> {
         agregar_icono();
 
         // Una segunda ejecución de Encuadre pide una captura a esta instancia.
-        let evento = CreateEventW(None, false, false, w!("Local\\EncuadreRs.Capturar"))?;
+        let evento = CreateEventW(
+            None,
+            false,
+            false,
+            crate::win::nombre_local("Capturar").pcwstr(),
+        )?;
         let evento_n = evento.0 as isize;
         std::thread::spawn(move || {
             loop {
@@ -640,7 +803,12 @@ pub fn ejecutar(al_iniciar_windows: bool) -> windows::core::Result<()> {
             }
         });
         // `encuadre --salir` (lo usa el instalador) cierra esta instancia.
-        let salir = CreateEventW(None, false, false, w!("Local\\EncuadreRs.Salir"))?;
+        let salir = CreateEventW(
+            None,
+            false,
+            false,
+            crate::win::nombre_local("Salir").pcwstr(),
+        )?;
         let salir_n = salir.0 as isize;
         std::thread::spawn(move || {
             WaitForSingleObject(HANDLE(salir_n as *mut _), INFINITE);
@@ -652,8 +820,11 @@ pub fn ejecutar(al_iniciar_windows: bool) -> windows::core::Result<()> {
         SetTimer(Some(hwnd), TEMPORIZADOR_INICIO, 15_000, None);
 
         let bienvenida = match atajo {
-            Some(a) => format!("Pulsa {a} o haz clic en este icono para capturar."),
-            None => "Las teclas de captura están ocupadas por otra app: haz clic en este icono para capturar.".into(),
+            Some(a) => format!(
+                "Pulsa {} o haz clic en este icono para capturar.",
+                a.nombre()
+            ),
+            None => "Haz clic en este icono para capturar.".into(),
         };
         let cuenta = match nube::conectada() {
             Some(c) => format!("\nGuardando en Google Drive: {c}"),
@@ -662,7 +833,24 @@ pub fn ejecutar(al_iniciar_windows: bool) -> windows::core::Result<()> {
             }
             None => String::new(),
         };
-        if !al_iniciar_windows {
+        // Teclas ocupadas por otra aplicación (salvo la de fábrica de «pantalla entera», que no
+        // se eligió a propósito): avisar y ofrecer cambiarlas.
+        let ocupadas: Vec<String> = ocupadas
+            .iter()
+            .filter(|a| **a != opciones::ATAJO_PANTALLA)
+            .map(|a| format!("«{}»", a.nombre()))
+            .collect();
+        if !ocupadas.is_empty() {
+            notificar_con(
+                "Hay teclas ocupadas por otra aplicación",
+                &format!(
+                    "{} no está disponible. Pulsa aquí para elegir otras teclas.",
+                    ocupadas.join(" y ")
+                ),
+                true,
+                Some(AlPulsar::Opciones),
+            );
+        } else if !al_iniciar_windows {
             notificar("Encuadre está listo", &(bienvenida + &cuenta), false, None);
         }
         rutas::info(&format!("Encuadre {} iniciado", env!("CARGO_PKG_VERSION")));
@@ -672,6 +860,12 @@ pub fn ejecutar(al_iniciar_windows: bool) -> windows::core::Result<()> {
             // Tab, Enter y Esc en el cuadro de textos de los pasos.
             if let Some(cuadro) = crate::win::pasos::activo()
                 && IsDialogMessageW(cuadro, &msg).as_bool()
+            {
+                continue;
+            }
+            // Y en la ventana de Opciones.
+            if let Some(v) = crate::win::ventana_opciones::activa()
+                && IsDialogMessageW(v, &msg).as_bool()
             {
                 continue;
             }

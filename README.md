@@ -59,7 +59,7 @@ bordes, y **Ctrl+A** elige la pantalla entera.
   cambia el grosor.
 - **Corregir:** deshacer y rehacer todo (Ctrl+Z / Ctrl+Y).
 - **Terminar:** copiar (Ctrl+C o doble clic), guardar (Ctrl+S), guardar como (Ctrl+Mayús+S), imprimir (Ctrl+P,
-  en Windows) o compartir un enlace de Drive (Ctrl+D, desde la 0.1.3).
+  en Windows) o compartir un enlace de Drive (Ctrl+D, en Windows).
 
 Al pasar el ratón por cada botón se ve su nombre y su atajo. La lista completa está en [docs/USO.md](docs/USO.md).
 
@@ -111,12 +111,18 @@ cualquier carpeta, pero no arranca con Windows ni aparece en el menú Inicio.
 > para proyectos de código abierto.
 >
 > Para comprobar que el archivo es exactamente el publicado, compara su huella con la de `SHA256SUMS.txt` de la
-> misma versión: `Get-FileHash .\Encuadre-0.1.2-instalador-windows-x64.exe` en PowerShell. Cada versión se compila también
+> misma versión: `Get-FileHash .\Encuadre-0.1.3-instalador-windows-x64.exe` en PowerShell. Cada versión se compila también
 > en [GitHub Actions](https://github.com/ronanvbc/encuadre/actions), a la vista de todos. O compílalo tú desde el
 > código ([docs/DESARROLLO.md](docs/DESARROLLO.md)).
 
-Si otra aplicación ya usa Impr Pant, Encuadre prueba Ctrl+Impr Pant y luego Ctrl+Mayús+2, y el aviso de
-bienvenida te dice cuál quedó.
+**Opciones** (clic derecho en el icono → **Opciones…**): tu cuenta de Google, las teclas (**Impr Pant** para
+capturar un área y **Mayús+Impr Pant** para guardar la pantalla entera), la carpeta de las capturas y si Encuadre
+arranca al encender el equipo. Si actualizas desde la antigua 0.2.0, se conservan tus teclas y tu carpeta.
+
+**Google Drive:** en Opciones, **Iniciar sesión con Google…**, eliges tu cuenta en el navegador y listo. Desde
+entonces cada captura que copies o guardes queda también en tu Drive (carpeta «Encuadre»), y **Compartir enlace**
+(Ctrl+D) copia un enlace para enviarla a quien quieras. Encuadre solo ve los archivos que él mismo crea en tu Drive.
+Más detalles: [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md).
 
 ### Linux
 
@@ -141,10 +147,6 @@ Diferencias con Windows:
   escritorio puede preguntarte si Encuadre puede hacer capturas.
 - Aún no están **Imprimir**, **Más colores…** ni Google Drive: no se muestran en vez de fallar.
 
-**Google Drive** llega a Windows en la próxima versión (0.1.3): la 0.1.2 no lo incluye, y por eso no muestra el botón
-«Compartir enlace» ni el menú de Google. Cuando esté, bastará con clic derecho en el icono → **Iniciar sesión con
-Google…**. Cómo funcionará por dentro: [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md).
-
 ## Cómo está hecho
 
 Está escrito en Rust, sin ningún framework de interfaz. Todo lo que ves (la selección, las barras, las anotaciones y
@@ -164,7 +166,7 @@ pantalla es exactamente la imagen que se copia, y se prueba píxel a píxel (má
 
 ## Próximamente
 
-- Ventana de opciones: atajo, carpeta, formato e idioma (español e inglés).
+- La interfaz también en inglés.
 - En Linux: imprimir, Google Drive y un paquete Flatpak.
 - Detectar y censurar automáticamente correos y números de tarjeta.
 

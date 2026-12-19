@@ -24,12 +24,10 @@ fn cliente_google() {
     println!("cargo:rerun-if-env-changed=ENCUADRE_GOOGLE_SECRETO");
 
     let archivo = std::fs::read_to_string("google-cliente.json").unwrap_or_default();
-    let id = std::env::var("ENCUADRE_GOOGLE_ID")
-        .ok()
-        .or_else(|| campo(&archivo, "client_id"));
-    let secreto = std::env::var("ENCUADRE_GOOGLE_SECRETO")
-        .ok()
-        .or_else(|| campo(&archivo, "client_secret"));
+    // Vacías cuenta como «sin definir» (en GitHub Actions, un secreto que no existe llega vacío).
+    let variable = |n: &str| std::env::var(n).ok().filter(|v| !v.trim().is_empty());
+    let id = variable("ENCUADRE_GOOGLE_ID").or_else(|| campo(&archivo, "client_id"));
+    let secreto = variable("ENCUADRE_GOOGLE_SECRETO").or_else(|| campo(&archivo, "client_secret"));
     match (id, secreto) {
         (Some(id), Some(secreto)) => {
             println!("cargo:rustc-env=ENCUADRE_GOOGLE_ID={id}");

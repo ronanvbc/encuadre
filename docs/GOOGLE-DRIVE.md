@@ -2,8 +2,8 @@
 
 ## Qué hace
 
-Para usarlo: clic derecho en el icono de la bandeja → **Iniciar sesión con Google…**. Se abre el navegador, eliges
-tu cuenta y aceptas. A partir de ahí:
+Para usarlo: clic derecho en el icono de la bandeja → **Opciones…** → **Iniciar sesión con Google…** (también está
+en el mismo menú). Se abre el navegador, eliges tu cuenta y aceptas. A partir de ahí:
 
 - Cada captura que **copies o guardes** se guarda también en tu Drive, en la carpeta «Encuadre».
 - **Compartir enlace** (Ctrl+D) sube la captura, permite verla a quien tenga el enlace y lo copia al
@@ -43,8 +43,9 @@ del `.exe`, y quien lo instala no tiene que configurar nada.
    `.gitignore`, así que no se sube al repositorio.
 7. Vuelve a compilar con `cargo build --release`.
 
-También se pueden usar las variables de entorno `ENCUADRE_GOOGLE_ID` y `ENCUADRE_GOOGLE_SECRETO`, por ejemplo en
-una compilación automática.
+También se pueden usar las variables de entorno `ENCUADRE_GOOGLE_ID` y `ENCUADRE_GOOGLE_SECRETO`. Las versiones
+publicadas se compilan en GitHub Actions con los secretos del repositorio del mismo nombre (**Settings → Secrets and
+variables → Actions**); sin ellos, el ejecutable sale sin Google Drive.
 
 Sin ese archivo, Encuadre compila igual (con un aviso), y el menú explica que falta el registro.
 

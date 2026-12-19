@@ -120,7 +120,9 @@ src/teclas.rs         Códigos de las teclas que entiende la superposición
 
 Windows (src/win/)
 mod.rs                Instancia única (mutex + evento) y arranque
-app.rs                Bandeja, menú, atajo global, avisos y qué hacer con cada captura
+app.rs                Bandeja, menú, teclas globales, avisos y qué hacer con cada captura
+opciones.rs           Opciones (teclas, carpeta) en opciones.txt, importación de la versión en C# y arranque con Windows
+ventana_opciones.rs   Ventana «Opciones de Encuadre» (cuenta de Google, recuadros de teclas, carpeta)
 ventana.rs            Ventana de la superposición: ratón, teclado y copia de la imagen a la pantalla
 captura.rs            BitBlt de todos los monitores y lista de monitores
 dialogos.rs           Selector de color, Guardar como e imprimir (diálogos de Windows)

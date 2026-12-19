@@ -50,7 +50,7 @@ Press **Print Screen** and drag to choose the area. You can then move it or resi
 - **Protect:** censor (pixelate) any area.
 - **Customize:** 10 colors (or any color via "More colors…") and 3 stroke widths. The mouse wheel also changes the width.
 - **Fix:** undo and redo everything (Ctrl+Z / Ctrl+Y).
-- **Finish:** copy (Ctrl+C or double click), save (Ctrl+S), save as (Ctrl+Shift+S), print (Ctrl+P, on Windows) or share a Drive link (Ctrl+D, from 0.1.3).
+- **Finish:** copy (Ctrl+C or double click), save (Ctrl+S), save as (Ctrl+Shift+S), print (Ctrl+P, on Windows) or share a Drive link (Ctrl+D, on Windows).
 
 Hover over any button to see its name and shortcut. The full list is in [docs/USO.md](docs/USO.md) (in Spanish).
 
@@ -90,11 +90,13 @@ Rather not install anything? Download **`Encuadre-<version>-portable-windows-x64
 > certificate for open-source projects.
 >
 > To check the file is exactly the published one, compare its hash with `SHA256SUMS.txt` from the same
-> release: `Get-FileHash .\Encuadre-0.1.2-instalador-windows-x64.exe` in PowerShell. Every release is also built in
+> release: `Get-FileHash .\Encuadre-0.1.3-instalador-windows-x64.exe` in PowerShell. Every release is also built in
 > [GitHub Actions](https://github.com/ronanvbc/encuadre/actions), in public. Or build it yourself from source
 > ([docs/DESARROLLO.md](docs/DESARROLLO.md)).
 
-If another app already uses Print Screen, Encuadre tries Ctrl+Print Screen and then Ctrl+Shift+2, and the welcome notice tells you which one was registered.
+**Options** (right-click the tray icon → **Opciones…**): your Google account, the keys (**Print Screen** to capture an area and **Shift+Print Screen** to save the whole screen), the screenshots folder and whether Encuadre starts with the computer. Updating from the old 0.2.0 keeps your keys and folder.
+
+**Google Drive:** in Options, click **Iniciar sesión con Google…** (sign in), pick your account in the browser and you're done. From then on every screenshot you copy or save is also stored in your Drive ("Encuadre" folder), and **Share link** (Ctrl+D) copies a link you can send to anyone. Encuadre can only see the files it creates in your Drive. Details: [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md).
 
 ### Linux
 
@@ -120,8 +122,6 @@ Differences from Windows:
   desktop may ask whether Encuadre is allowed to take screenshots.
 - **Print**, **More colors…** and Google Drive aren't available yet: they are hidden instead of failing.
 
-**Google Drive** arrives on Windows in the next version (0.1.3). Version 0.1.2 does not include it, so it shows neither the "Share link" button nor the Google menu. Once available, right-click the tray icon → **Sign in with Google…**. How it works internally: [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md).
-
 ## How it's built
 
 Written in Rust, with no UI framework. Everything you see (the selection, the toolbars, the annotations and the steps dialog) is drawn with anti-aliasing in pure Rust, the same way on both systems. So what you see on screen is exactly the image that gets copied, and it is tested pixel by pixel (more than 90 automated tests).
@@ -137,7 +137,7 @@ Written in Rust, with no UI framework. Everything you see (the selection, the to
 
 ## Coming soon
 
-- Options window: shortcut, folder, format and language (Spanish and English).
+- The interface in English too.
 - On Linux: printing, Google Drive and a Flatpak package.
 - Automatically detect and censor emails and card numbers.
 

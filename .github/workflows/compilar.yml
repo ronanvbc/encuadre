@@ -58,6 +58,11 @@ jobs:
 
       - name: Pruebas, ejecutable e instalador (publicar.ps1)
         run: ./publicar.ps1
+        env:
+          # Acceso a Google Drive (cliente OAuth «App de escritorio», ver docs/GOOGLE-DRIVE.md).
+          # Sin estos secretos se compila sin Google Drive.
+          ENCUADRE_GOOGLE_ID: ${{ secrets.ENCUADRE_GOOGLE_ID }}
+          ENCUADRE_GOOGLE_SECRETO: ${{ secrets.ENCUADRE_GOOGLE_SECRETO }}
 
       - name: Probar el instalador (instalar, actualizar, arranque con Windows, desinstalar)
         run: ./instalador/probar.ps1

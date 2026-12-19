@@ -21,10 +21,18 @@ $unins = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F0C2D57-0E
 $acceso = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Encuadre (prueba).lnk"
 $datos = "$S\inst-datos"
 if (Test-Path $app) { throw "Ya existe ${app}: bórralo antes de probar" }
+# Antes de la 0.1.3, `encuadre --salir` cerraba cualquier copia abierta, también la del usuario.
+$exePrueba = Get-Item (Join-Path $Origen 'encuadre.exe')
+if ([version]$exePrueba.VersionInfo.ProductVersion -lt [version]'0.1.3') {
+    throw "El ejecutable de $Origen es anterior a la 0.1.3 y cerraría el Encuadre del usuario: compílalo de nuevo"
+}
 # Copias de Encuadre del usuario abiertas ahora: deben seguir abiertas al terminar.
 $delUsuario = @(Get-Process encuadre -ErrorAction SilentlyContinue)
 function ok($cond, $texto) { if ($cond) { Write-Host "OK   $texto" } else { Write-Host "FALLO $texto" -ForegroundColor Red; $script:fallos++ } }
 $fallos = 0
+# Todas las copias de Encuadre de la prueba (y el `--salir` que lanza el instalador) usan esta carpeta
+# de datos; así sus señales llevan otro nombre y nunca cierran la copia que el usuario tiene abierta.
+$env:ENCUADRE_RS_DATOS = $datos
 function instalar($exe, $extra = @()) {
     $p = Start-Process $exe -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/LANG=es') + $extra) -PassThru -Wait
     return $p.ExitCode
@@ -53,9 +61,7 @@ ok (Test-Path $acceso) 'acceso en el menú Inicio'
 
 # 3. Con la nueva abierta, reinstalar: debe cerrarla pidiéndoselo (--salir), no a la fuerza.
 Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
-$env:ENCUADRE_RS_DATOS = $datos
 $nuevo = Start-Process "$app\encuadre.exe" -ArgumentList '--inicio' -PassThru
-Remove-Item Env:ENCUADRE_RS_DATOS
 Start-Sleep 3
 ok (-not $nuevo.HasExited) 'la nueva arrancó con --inicio'
 $registro = Get-Content "$datos\registro.log" -Raw -ErrorAction SilentlyContinue
@@ -82,6 +88,7 @@ ok (-not (Test-Path $acceso)) 'desinstalado: sin acceso en el menú'
 
 # El Encuadre real del usuario no se tocó.
 foreach ($p in $delUsuario) { ok (-not $p.HasExited) "la copia del usuario sigue abierta ($($p.Path))" }
+Remove-Item Env:ENCUADRE_RS_DATOS
 Remove-Item $S -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Fallos: $fallos"
 exit $fallos
