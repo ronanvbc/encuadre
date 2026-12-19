@@ -1,6 +1,7 @@
 # Compila y prueba Encuadre en Windows y en Linux, a la vista de todos.
-# En cada etiqueta v* deja los paquetes listos para publicar y, cuando SignPath esté configurado,
-# envía el .exe a firmar (con aprobación manual en SignPath).
+# En cada etiqueta v* deja los paquetes listos para publicar (instalador y portable de Windows,
+# .tar.gz de Linux) y, cuando SignPath esté configurado, envía los .exe a firmar (con aprobación
+# manual en SignPath).
 #
 # Para activar la firma (ver docs/DESARROLLO.md):
 #   - variable del repositorio SIGNPATH_ORGANIZATION_ID
@@ -22,6 +23,8 @@ env:
   RUST: 1.100.1
   LLVM_MINGW: 20261202
   LLVM_MINGW_SHA256: 89853ceeae5863c9e69b13576d0da910b586aff5b250a3a4c2951cd71b497158
+  INNO_SETUP: 6.7.4
+  INNO_SETUP_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -43,8 +46,21 @@ jobs:
           7z x $zip "-o$env:RUNNER_TEMP" | Out-Null
           Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\llvm-mingw-$env:LLVM_MINGW-ucrt-x86_64\bin"
 
-      - name: Pruebas y ejecutable (publicar.ps1)
+      - name: Inno Setup (para el instalador)
+        run: |
+          $exe = "$env:RUNNER_TEMP\innosetup.exe"
+          $version = $env:INNO_SETUP.Replace('.', '_')
+          Invoke-WebRequest "https://github.com/jrsoftware/issrc/releases/download/is-$version/innosetup-$env:INNO_SETUP.exe" -OutFile $exe
+          $huella = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          if ($huella -ne $env:INNO_SETUP_SHA256) { throw "Huella de Inno Setup inesperada: $huella" }
+          Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$env:RUNNER_TEMP\inno" -Wait
+          Add-Content $env:GITHUB_ENV "ISCC=$env:RUNNER_TEMP\inno\ISCC.exe"
+
+      - name: Pruebas, ejecutable e instalador (publicar.ps1)
         run: ./publicar.ps1
+
+      - name: Probar el instalador (instalar, actualizar, arranque con Windows, desinstalar)
+        run: ./instalador/probar.ps1
 
       - id: subir
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -50,7 +50,7 @@ Press **Print Screen** and drag to choose the area. You can then move it or resi
 - **Protect:** censor (pixelate) any area.
 - **Customize:** 10 colors (or any color via "More colors…") and 3 stroke widths. The mouse wheel also changes the width.
 - **Fix:** undo and redo everything (Ctrl+Z / Ctrl+Y).
-- **Finish:** copy (Ctrl+C or double click), save (Ctrl+S), save as (Ctrl+Shift+S), print (Ctrl+P, on Windows) or share a Drive link (Ctrl+D, from 0.1.2).
+- **Finish:** copy (Ctrl+C or double click), save (Ctrl+S), save as (Ctrl+Shift+S), print (Ctrl+P, on Windows) or share a Drive link (Ctrl+D, from 0.1.3).
 
 Hover over any button to see its name and shortcut. The full list is in [docs/USO.md](docs/USO.md) (in Spanish).
 
@@ -75,9 +75,13 @@ A simple test: block `encuadre.exe` in Windows Firewall. Everything keeps workin
 
 ### Windows
 
-1. Download **`Encuadre-<version>-windows-x64.exe`** from the [latest release](https://github.com/ronanvbc/encuadre/releases/latest) (64-bit Windows 10 or 11).
-2. Run it. There is nothing to install: an icon appears in the tray and you can press **Print Screen**.
-3. To start it with Windows, keep it in a fixed folder (for example `Documents\Encuadre`) and put a shortcut in `shell:startup` (type it in Win+R).
+1. Download **`Encuadre-<version>-instalador-windows-x64.exe`** (the installer) from the [latest release](https://github.com/ronanvbc/encuadre/releases/latest) (64-bit Windows 10 or 11).
+2. Run it. No administrator rights needed. When it finishes, Encuadre opens: an icon appears in the tray and you can press **Print Screen**.
+3. It starts automatically every time you turn on the computer (you can untick this during setup). It's in the Start menu and can be uninstalled from **Settings → Apps**.
+
+**To update**, download the new version's installer and run it: it closes Encuadre if it's open, replaces the previous version (including the old 0.2.0, written in C#) and keeps your choices. Encuadre doesn't check for updates by itself, because that would mean connecting to the internet without you asking.
+
+Rather not install anything? Download **`Encuadre-<version>-portable-windows-x64.exe`**: it runs as is, from any folder, but doesn't start with Windows or appear in the Start menu.
 
 > [!NOTE]
 > **Why does Windows say it "isn't safe"?** The executable isn't digitally signed yet, and Windows SmartScreen
@@ -86,7 +90,7 @@ A simple test: block `encuadre.exe` in Windows Firewall. Everything keeps workin
 > certificate for open-source projects.
 >
 > To check the file is exactly the published one, compare its hash with `SHA256SUMS.txt` from the same
-> release: `Get-FileHash .\Encuadre-0.1.1-windows-x64.exe` in PowerShell. Every release is also built in
+> release: `Get-FileHash .\Encuadre-0.1.2-instalador-windows-x64.exe` in PowerShell. Every release is also built in
 > [GitHub Actions](https://github.com/ronanvbc/encuadre/actions), in public. Or build it yourself from source
 > ([docs/DESARROLLO.md](docs/DESARROLLO.md)).
 
@@ -116,7 +120,7 @@ Differences from Windows:
   desktop may ask whether Encuadre is allowed to take screenshots.
 - **Print**, **More colors…** and Google Drive aren't available yet: they are hidden instead of failing.
 
-**Google Drive** arrives on Windows in the next version (0.1.2). Version 0.1.1 does not include it, so it shows neither the "Share link" button nor the Google menu. Once available, right-click the tray icon → **Sign in with Google…**. How it works internally: [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md).
+**Google Drive** arrives on Windows in the next version (0.1.3). Version 0.1.2 does not include it, so it shows neither the "Share link" button nor the Google menu. Once available, right-click the tray icon → **Sign in with Google…**. How it works internally: [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md).
 
 ## How it's built
 
@@ -135,7 +139,6 @@ Written in Rust, with no UI framework. Everything you see (the selection, the to
 
 - Options window: shortcut, folder, format and language (Spanish and English).
 - On Linux: printing, Google Drive and a Flatpak package.
-- Start with Windows, and an installer.
 - Automatically detect and censor emails and card numbers.
 
 ## Contributing and security

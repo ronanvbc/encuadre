@@ -1,6 +1,6 @@
 [package]
 name = "encuadre"
-version = "0.1.1"
+version = "0.1.2"
 description = "Capturas de pantalla para Windows y Linux: anotar, censurar y compartir. Libre y sin telemetría"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/ronanvbc/encuadre"

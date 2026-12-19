@@ -43,8 +43,16 @@ Para tener Google Drive, el ejecutable necesita el registro de la aplicación en
 ## Publicar una versión
 
 ```powershell
-.\publicar.ps1     # Windows: salida\Encuadre-<versión>-windows-x64.exe
+.\publicar.ps1             # Windows: salida\Encuadre-<versión>-instalador-windows-x64.exe y -portable-windows-x64.exe
+.\instalador\probar.ps1    # prueba el instalador: actualizar, arranque con Windows, cerrar la versión abierta, desinstalar
 ```
+
+El instalador (`instalador/encuadre.iss`) necesita Inno Setup 6 (`winget install --id JRSoftware.InnoSetup --scope
+user`). Usa el mismo AppId que el instalador de la versión antigua en C#, así que la sustituye al actualizar. Antes de
+copiar, cierra Encuadre: primero se lo pide con `encuadre --salir` y, si sigue abierto (versiones anteriores a la
+0.1.2), lo cierra a la fuerza. El arranque con Windows ejecuta `encuadre --inicio`, que no muestra el aviso de
+bienvenida. `probar.ps1` usa una variante aislada (`/DPRUEBA`: otro AppId, otra carpeta) y no toca una instalación
+real ni las copias abiertas.
 
 ```sh
 ./publicar.sh      # Linux o WSL: salida/Encuadre-<versión>-linux-x64.tar.gz (ejecutable, instalar.sh, icono, .desktop)
@@ -69,8 +77,10 @@ GitHub Actions y exige aprobar a mano cada versión. Cuando SignPath acepte el p
    sistema de compilación de confianza.
 2. En GitHub → Settings → Secrets and variables → Actions: la variable `SIGNPATH_ORGANIZATION_ID` y el secreto
    `SIGNPATH_API_TOKEN`.
-3. Al subir una etiqueta `v*`, el trabajo `firmar-windows` envía el `.exe` a SignPath, espera la aprobación y deja
-   el ejecutable firmado en el artefacto `encuadre-windows-firmado`, que es el que se publica.
+3. Al subir una etiqueta `v*`, el trabajo `firmar-windows` envía los `.exe` a SignPath, espera la aprobación y deja
+   los ejecutables firmados en el artefacto `encuadre-windows-firmado`, que son los que se publican.
+4. Pendiente entonces: firmar `encuadre.exe` **antes** de empaquetarlo en el instalador (Inno Setup admite
+   `SignTool=`), para que también vaya firmado el programa instalado y no solo el instalador.
 
 Aun firmado, SmartScreen puede avisar en las primeras versiones hasta que el editor gana reputación.
 

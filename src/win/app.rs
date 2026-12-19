@@ -40,6 +40,7 @@ const WM_BANDEJA: u32 = WM_APP + 1;
 const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
 const WM_NUBE: u32 = WM_APP + 4;
 const WM_CAPTURAR: u32 = WM_APP + 5;
+const WM_SALIR: u32 = WM_APP + 6;
 
 const ID_CAPTURAR: usize = 1;
 const ID_CARPETA: usize = 2;
@@ -538,6 +539,11 @@ unsafe extern "system" fn procedimiento(
     unsafe {
         match msg {
             WM_HOTKEY | WM_CAPTURAR => capturar(),
+            // El instalador pide cerrar (actualización o desinstalación).
+            WM_SALIR => {
+                rutas::info("Cierre pedido por el instalador");
+                let _ = DestroyWindow(hwnd);
+            }
             WM_BANDEJA => match (lparam.0 & 0xFFFF) as u32 {
                 NIN_SELECT | NIN_KEYSELECT => capturar(),
                 WM_CONTEXTMENU => mostrar_menu(hwnd),
@@ -583,7 +589,8 @@ unsafe extern "system" fn procedimiento(
 }
 
 /// Arranca la aplicación y procesa mensajes hasta que el usuario elige «Salir».
-pub fn ejecutar() -> windows::core::Result<()> {
+/// `al_iniciar_windows`: arranque automático, sin aviso de bienvenida.
+pub fn ejecutar(al_iniciar_windows: bool) -> windows::core::Result<()> {
     unsafe {
         let instancia = GetModuleHandleW(None)?;
         let clase = WNDCLASSEXW {
@@ -632,6 +639,13 @@ pub fn ejecutar() -> windows::core::Result<()> {
                 let _ = PostMessageW(Some(ventana()), WM_CAPTURAR, WPARAM(0), LPARAM(0));
             }
         });
+        // `encuadre --salir` (lo usa el instalador) cierra esta instancia.
+        let salir = CreateEventW(None, false, false, w!("Local\\EncuadreRs.Salir"))?;
+        let salir_n = salir.0 as isize;
+        std::thread::spawn(move || {
+            WaitForSingleObject(HANDLE(salir_n as *mut _), INFINITE);
+            let _ = PostMessageW(Some(ventana()), WM_SALIR, WPARAM(0), LPARAM(0));
+        });
 
         nube::cargar();
         SetTimer(Some(hwnd), TEMPORIZADOR_NUBE, 5 * 60 * 1000, None);
@@ -648,7 +662,9 @@ pub fn ejecutar() -> windows::core::Result<()> {
             }
             None => String::new(),
         };
-        notificar("Encuadre está listo", &(bienvenida + &cuenta), false, None);
+        if !al_iniciar_windows {
+            notificar("Encuadre está listo", &(bienvenida + &cuenta), false, None);
+        }
         rutas::info(&format!("Encuadre {} iniciado", env!("CARGO_PKG_VERSION")));
 
         let mut msg = MSG::default();

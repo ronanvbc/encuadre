@@ -1,6 +1,7 @@
 # Uso de Encuadre
 
-1. **Windows:** ejecuta `encuadre.exe`; aparece un icono en la bandeja y un aviso de bienvenida.
+1. **Windows:** instálalo con `Encuadre-<versión>-instalador-windows-x64.exe` (o abre la versión portable). Aparece
+   un icono en la bandeja y un aviso de bienvenida; después arranca solo al encender el equipo, sin aviso.
    **Linux:** instálalo con `instalar.sh` (ver el [README](../README.md#linux)).
 2. Pulsa **Impr Pant** (en Windows también puedes hacer clic en el icono). La pantalla se congela y se oscurece.
 3. **Arrastra** para elegir el área. Luego puedes **moverla** (arrastrando desde dentro, sin herramienta) o
@@ -34,7 +35,7 @@ Están en la barra horizontal, debajo de la selección.
 
 | Botón | Atajo | Qué hace |
 |---|---|---|
-| Compartir enlace | Ctrl+D | Sube la captura a tu Google Drive y **copia un enlace** que puede abrir cualquiera que lo tenga. Solo aparece si el ejecutable incluye Google Drive (desde la 0.1.2) |
+| Compartir enlace | Ctrl+D | Sube la captura a tu Google Drive y **copia un enlace** que puede abrir cualquiera que lo tenga. Solo aparece si el ejecutable incluye Google Drive (desde la 0.1.3) |
 | Imprimir | Ctrl+P | Solo en Windows, de momento. Abre el diálogo de impresión. La imagen se ajusta a la página y nunca se imprime más grande que en pantalla |
 | Copiar | Ctrl+C, Enter o doble clic | Al portapapeles |
 | Guardar | Ctrl+S | En `Imágenes/Encuadre`, con la fecha en el nombre. En Windows, al pulsar el aviso se abre la carpeta |

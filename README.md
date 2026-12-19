@@ -59,7 +59,7 @@ bordes, y **Ctrl+A** elige la pantalla entera.
   cambia el grosor.
 - **Corregir:** deshacer y rehacer todo (Ctrl+Z / Ctrl+Y).
 - **Terminar:** copiar (Ctrl+C o doble clic), guardar (Ctrl+S), guardar como (Ctrl+Mayús+S), imprimir (Ctrl+P,
-  en Windows) o compartir un enlace de Drive (Ctrl+D, desde la 0.1.2).
+  en Windows) o compartir un enlace de Drive (Ctrl+D, desde la 0.1.3).
 
 Al pasar el ratón por cada botón se ve su nombre y su atajo. La lista completa está en [docs/USO.md](docs/USO.md).
 
@@ -90,11 +90,19 @@ Una prueba sencilla: bloquea `encuadre.exe` en el Firewall de Windows. Todo segu
 
 ### Windows
 
-1. Descarga **`Encuadre-<versión>-windows-x64.exe`** de la [última versión](https://github.com/ronanvbc/encuadre/releases/latest)
-   (Windows 10 o 11 de 64 bits).
-2. Ejecútalo. No se instala: aparece un icono en la bandeja y ya puedes pulsar **Impr Pant**.
-3. Para que arranque siempre, guárdalo en una carpeta fija (por ejemplo `Documentos\Encuadre`) y pon un acceso
-   directo en `shell:startup` (escríbelo en Win+R).
+1. Descarga **`Encuadre-<versión>-instalador-windows-x64.exe`** de la
+   [última versión](https://github.com/ronanvbc/encuadre/releases/latest) (Windows 10 o 11 de 64 bits).
+2. Ejecútalo. No pide permisos de administrador. Al terminar, Encuadre se abre: aparece un icono en la bandeja y ya
+   puedes pulsar **Impr Pant**.
+3. Arranca solo cada vez que enciendes el equipo (puedes desmarcarlo durante la instalación). Lo encuentras en el
+   menú Inicio y se desinstala desde **Configuración → Aplicaciones**.
+
+**Para actualizar**, descarga el instalador de la versión nueva y ejecútalo: cierra Encuadre si está abierto,
+sustituye la versión anterior (también la antigua 0.2.0, hecha en C#) y conserva tus opciones. Encuadre no busca
+actualizaciones por su cuenta, porque eso sería conectarse a internet sin que lo pidas.
+
+¿Prefieres no instalar nada? Descarga **`Encuadre-<versión>-portable-windows-x64.exe`**: se ejecuta tal cual, desde
+cualquier carpeta, pero no arranca con Windows ni aparece en el menú Inicio.
 
 > [!NOTE]
 > **¿Por qué Windows dice que «no es seguro»?** El ejecutable aún no lleva firma digital, y Windows SmartScreen
@@ -103,7 +111,7 @@ Una prueba sencilla: bloquea `encuadre.exe` en el Firewall de Windows. Todo segu
 > para proyectos de código abierto.
 >
 > Para comprobar que el archivo es exactamente el publicado, compara su huella con la de `SHA256SUMS.txt` de la
-> misma versión: `Get-FileHash .\Encuadre-0.1.1-windows-x64.exe` en PowerShell. Cada versión se compila también
+> misma versión: `Get-FileHash .\Encuadre-0.1.2-instalador-windows-x64.exe` en PowerShell. Cada versión se compila también
 > en [GitHub Actions](https://github.com/ronanvbc/encuadre/actions), a la vista de todos. O compílalo tú desde el
 > código ([docs/DESARROLLO.md](docs/DESARROLLO.md)).
 
@@ -133,7 +141,7 @@ Diferencias con Windows:
   escritorio puede preguntarte si Encuadre puede hacer capturas.
 - Aún no están **Imprimir**, **Más colores…** ni Google Drive: no se muestran en vez de fallar.
 
-**Google Drive** llega a Windows en la próxima versión (0.1.2): la 0.1.1 no lo incluye, y por eso no muestra el botón
+**Google Drive** llega a Windows en la próxima versión (0.1.3): la 0.1.2 no lo incluye, y por eso no muestra el botón
 «Compartir enlace» ni el menú de Google. Cuando esté, bastará con clic derecho en el icono → **Iniciar sesión con
 Google…**. Cómo funcionará por dentro: [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md).
 
@@ -158,7 +166,6 @@ pantalla es exactamente la imagen que se copia, y se prueba píxel a píxel (má
 
 - Ventana de opciones: atajo, carpeta, formato e idioma (español e inglés).
 - En Linux: imprimir, Google Drive y un paquete Flatpak.
-- Iniciar con Windows e instalador.
 - Detectar y censurar automáticamente correos y números de tarjeta.
 
 ## Contribuir y seguridad
